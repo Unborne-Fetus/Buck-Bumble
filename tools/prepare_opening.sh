@@ -9,18 +9,18 @@ tmp="assets/opening.part.ogv"
 trap 'rm -f "$tmp"' EXIT
 ffmpeg -nostdin -y -hide_banner -loglevel error -rw_timeout 20000000 -ss 18.30 -i "$source_video" \
   -t 56.65 -map 0:v:0 -map 0:a:0 \
-  -vf 'fps=30,hqdn3d=0.65:0.55:0.9:0.72,scale=1558:1080:flags=lanczos+accurate_rnd,unsharp=5:5:0.32:5:5:0,setsar=1,format=yuv420p' \
-  -c:v libtheora -q:v 6 -g 60 -c:a libvorbis -q:a 5 -map_metadata -1 "$tmp"
+  -vf 'fps=30,hqdn3d=0.84:0.67:1.12:0.90,deband=1thr=0.008:2thr=0.010:3thr=0.010:range=10:blur=0,scale=1920:1332:flags=spline+accurate_rnd,cas=0.28,setsar=1,format=yuv420p' \
+  -c:v libtheora -q:v 7 -g 60 -c:a libvorbis -q:a 5 -map_metadata -1 "$tmp"
 python3 - "$tmp" <<'PY'
 import json, subprocess, sys
 probe = json.loads(subprocess.check_output([
     'ffprobe', '-v', 'error', '-show_format', '-show_streams', '-of', 'json', sys.argv[1]
 ]))
 video, audio = [next(s for s in probe['streams'] if s['codec_type'] == kind) for kind in ('video','audio')]
-assert video['codec_name'] == 'theora' and (video['width'],video['height']) == (1558,1080)
+assert video['codec_name'] == 'theora' and (video['width'],video['height']) == (1920,1332)
 assert audio['codec_name'] == 'vorbis'
 assert 56.5 <= float(probe['format']['duration']) <= 57.0
-print('BUCK ORIGINAL OPENING PASS: 56.65-second NTSC capture, 1558x1080, with its original audio.')
+print('BUCK ORIGINAL OPENING PASS: 56.65-second NTSC capture, 1920x1332, with its original audio.')
 PY
 mv "$tmp" assets/opening.ogv
 

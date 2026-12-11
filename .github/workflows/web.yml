@@ -49,8 +49,16 @@ jobs:
             assets/opening.ogv
             assets/title_theme.ogg
           key: buck-n64-media-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_opening.sh') }}
-      - name: Prepare media on a cold cache
-        if: steps.media-cache.outputs.cache-hit != 'true'
+      - name: Restore prepared attract reels
+        uses: actions/cache@v4
+        id: attract-cache
+        with:
+          path: |
+            assets/attract-archway.ogv
+            assets/attract-garden.ogv
+          key: buck-attract-media-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_attract.sh') }}
+      - name: Prepare missing media in parallel
+        if: steps.media-cache.outputs.cache-hit != 'true' || steps.attract-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +66,16 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          bash tools/prepare_opening.sh
+          tasks=()
+          if [[ "${{ steps.media-cache.outputs.cache-hit }}" != true ]]; then
+            bash tools/prepare_opening.sh & tasks+=($!)
+          fi
+          if [[ "${{ steps.attract-cache.outputs.cache-hit }}" != true ]]; then
+            bash tools/prepare_attract.sh & tasks+=($!)
+          fi
+          failed=0
+          for pid in "${tasks[@]}"; do wait "$pid" || failed=1; done
+          test "$failed" = 0
           echo "BUCK MEDIA PREP: ${SECONDS}s"
       - name: Verify startup and export demo
         shell: bash
@@ -68,6 +85,7 @@ jobs:
           touch dist/.gdignore
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
+          godot --headless --script tests/attract_smoke.gd
           godot --headless --export-release 'Web' dist/web/index.html
           test -s dist/web/index.pck
           test -s dist/web/index.wasm
