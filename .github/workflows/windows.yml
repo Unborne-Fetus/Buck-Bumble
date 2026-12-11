@@ -83,6 +83,7 @@ jobs:
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
           godot --headless --script tests/attract_smoke.gd
+          godot --headless --script tests/cartridge_smoke.gd
           godot --headless --export-release 'Windows Desktop' dist/windows/Buck-Bumble-Menu-Demo.exe
           test -s dist/windows/Buck-Bumble-Menu-Demo.exe
           file dist/windows/*.exe

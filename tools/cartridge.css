@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+html, body { min-height: 100%; margin: 0; background: #100a13; color: #ffefd2; font: 1rem/1.55 system-ui, sans-serif; }
+main { display: grid; justify-items: center; align-content: center; gap: 1rem; min-height: 100dvh; padding: 1.25rem; }
+section { width: min(36rem,100%); padding: clamp(1rem,4vw,2rem); border: 1px solid #9b6336; border-radius: .7rem; background: linear-gradient(140deg,#392036,#20131d); }
+.part { color: #ffc575; font-weight: 750; margin: 0; letter-spacing: .08em; text-transform: uppercase; }
+h1 { margin: .2rem 0 .6rem; line-height: 1.15; }
+label, input, button { display: block; }
+label { font-weight: 650; }
+input { margin: .3rem 0 1rem; max-width: 100%; font: inherit; }
+button { font: inherit; font-weight: 730; padding: .5rem .9rem; background: #ffce83; border: 0; border-radius: .3rem; color: #2d1620; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+#status { margin-bottom: 0; }
+#player { width: min(100%, 1280px); height: min(84dvh, 75vw); background: black; }
+a { color: #ffc575; }
+[hidden] { display: none !important; }

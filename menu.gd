@@ -1,5 +1,6 @@
 extends Control
-## Startup and selection demo only; there is no game behind the choices.
+## Restored startup and menu. Original gameplay runs separately from this Godot scene.
+const ORIGINAL_GAME := preload("res://original_game.gd")
 enum Screen { UBISOFT, ARGONAUT, COPYRIGHT, OPENING, CHOOSE }
 const OPTIONS: Array[String] = ["START 1P GAME", "START 2P GAME", "LOAD GAME", "TRAINING", "OPTIONS"]
 const ACTIVE_ROWS := [0, 3, 4]
@@ -45,6 +46,7 @@ var stage: Node3D
 var title_clock := 0.0
 var title_font: FontVariation
 var menu_panel: StyleBoxFlat
+var last_attract_tick := 0
 var attract := preload("res://attract_mode.gd").new()
 
 func _ready() -> void:
@@ -94,7 +96,10 @@ func _draw_build_stamp() -> void:
 	draw_string(build_font,where,build_mark,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#e9b859").lerp(Color("#ffed9a"),gleam))
 
 func _process(delta: float) -> void:
-	attract.tick(delta, screen == Screen.CHOOSE)
+	var now := Time.get_ticks_usec()
+	var wall_seconds := float(now-last_attract_tick)/1000000.0 if last_attract_tick > 0 else 0.0
+	last_attract_tick = now
+	attract.tick(wall_seconds, screen == Screen.CHOOSE)
 	stage.visible = screen == Screen.CHOOSE and not attract.active
 	elapsed += delta
 	flash = maxf(0,flash-delta)
@@ -106,6 +111,8 @@ func _process(delta: float) -> void:
 
 func advance() -> void:
 	if screen == Screen.CHOOSE:
+		if selected == 0:
+			ORIGINAL_GAME.open_from(self)
 		flash = .32
 		return
 	elapsed = 0.0
@@ -149,6 +156,7 @@ func _enter_menu(music_from: float) -> void:
 	elapsed = 0.0
 	screen = Screen.CHOOSE
 	title_clock = 0.0
+	last_attract_tick = Time.get_ticks_usec()
 	stage.reset()
 	if title_music.stream == null and ResourceLoader.exists(TITLE_THEME):
 		title_music.stream = load(TITLE_THEME)
