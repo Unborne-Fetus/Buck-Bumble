@@ -1,4 +1,4 @@
-name: Build menu demo
+name: Build and publish Web demo
 on:
   push:
     branches: [main]
@@ -27,28 +27,42 @@ jobs:
           mv "$RUNNER_TEMP/godot/Godot_v${GODOT_TAG}_linux.x86_64" "$RUNNER_TEMP/godot/godot"
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
           curl -fsSL --retry 3 "$base/Godot_v${GODOT_TAG}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
-          unzip -jo "$RUNNER_TEMP/templates.tpz" templates/version.txt templates/web_nothreads_release.zip templates/windows_release_x86_64.exe -d "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
+          unzip -jo "$RUNNER_TEMP/templates.tpz" templates/version.txt templates/web_nothreads_release.zip -d "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
       - name: Verify startup and export both demo packages
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist/web dist/windows
+          mkdir -p dist/web
           touch dist/.gdignore
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
           godot --headless --export-release 'Web' dist/web/index.html
-          godot --headless --export-release 'Windows Desktop' dist/windows/Buck-Bumble-Menu-Demo.exe
           test -s dist/web/index.pck
           test -s dist/web/index.wasm
-          test -s dist/windows/Buck-Bumble-Menu-Demo.exe
-          file dist/windows/*.exe dist/web/*.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: Buck-Bumble-Web
           path: dist/web/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-pages-artifact@v3
         with:
-          name: Buck-Bumble-Windows-x64
-          path: dist/windows/*.exe
-          if-no-files-found: error
+          path: dist/web/
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: buck-bumble-pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v4
