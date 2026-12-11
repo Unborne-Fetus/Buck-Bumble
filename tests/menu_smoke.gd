@@ -21,11 +21,15 @@ func _run() -> void:
 	current_scene = menu
 	await process_frame
 	if not _require(menu.screen==menu.Screen.UBISOFT,"Ubisoft should open first"): return
-	if not _require(menu.build_label.text == "VER " + str(ProjectSettings.get_setting("application/config/version"))
-		and menu.build_label.position.x>=490 and menu.build_label.position.y<16
-		and menu.build_label.z_index>1,"expected fixed top-right build tag from project version"): return
-	if not _require(menu.splash_art.get_width()==2 * menu.LOGOS.get_width(),
-		"startup logos should be lightly upsampled from the same sheet"): return
+	if not _require(menu.build_mark == "V" + str(ProjectSettings.get_setting("application/config/version"))
+		and menu.BADGE_ORIGIN.x>=510 and menu.BADGE_ORIGIN.y>18,
+		"expected the version stamp inside the original game-select art"): return
+	if not _require(ProjectSettings.get_setting("display/window/size/viewport_width")==1440
+		and ProjectSettings.get_setting("display/window/size/viewport_height")==1080
+		and menu.scale.is_equal_approx(Vector2(2.25,2.25))
+		and menu.title_art.get_width()==1440 and menu.pulse_lo[0].get_width()==1440
+		and menu.pulse_hi[2].get_width()==1440 and menu.splash_art.get_width()==3 * menu.LOGOS.get_width(),
+		"HD viewport must be backed by restored HD title and logo textures"): return
 	for expected in [menu.Screen.ARGONAUT,menu.Screen.COPYRIGHT,menu.Screen.OPENING]:
 		menu.elapsed = menu.SPLASH_SECONDS[menu.screen]-.001
 		await process_frame
@@ -34,8 +38,15 @@ func _run() -> void:
 	if not _require(video.stream is VideoStreamTheora and video.get_stream_length() > 56.5
 		and video.get_stream_length() < 57.0 and video.is_playing()
 		and not menu.title_music.playing, "expected the actual NTSC opening media without double music"): return
+	for i in 12:
+		var surface := video.get_video_texture()
+		if surface != null and surface.get_height()>=1080:
+			break
+		await create_timer(.05).timeout
+	if not _require(video.get_video_texture()!=null and video.get_video_texture().get_height()>=1080,
+		"original media must decode into a 1080-line texture"): return
 	video.speed_scale = 14.0
-	for i in 80:
+	for i in 160:
 		if menu.screen==menu.Screen.CHOOSE:
 			break
 		await create_timer(.15).timeout
@@ -62,5 +73,5 @@ func _run() -> void:
 	await create_timer(.18).timeout
 	if not _require(menu.title_music.playing and menu.title_music.get_playback_position() < 1.0
 		and not menu.opening_video.visible,"skipping should start the theme from its beginning"): return
-	print("BUCK MENU PASS: original 56.65-second opening finished into the matched title cue; skip, version tag, and 2x logo sampling passed.")
+	print("BUCK MENU PASS: original 56.65-second opening finished into the matched title cue; skip, integrated version stamp and 1080-line presentation verified.")
 	quit()
