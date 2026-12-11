@@ -1,26 +1,18 @@
 extends Control
-## Restored startup and menu. Original gameplay runs separately from this Godot scene.
-const ORIGINAL_GAME := preload("res://original_game.gd")
+## Restored startup and menu. The original mission is not yet packaged.
 enum Screen { UBISOFT, ARGONAUT, COPYRIGHT, OPENING, CHOOSE }
 const OPTIONS: Array[String] = ["START 1P GAME", "START 2P GAME", "LOAD GAME", "TRAINING", "OPTIONS"]
-const ACTIVE_ROWS := [0, 3, 4]
-const LOGOS := preload("res://assets/startup_logos_restored.webp")
+const ACTIVE_ROWS := [3, 4]
+const BOOT_CARDS := preload("res://boot_cards.gd")
 const SOURCE_SIZE := Vector2(600, 416)
 const IMAGE_RECT := Rect2(0, 18, 640, 444)
-const ROWS := [Rect2(0,183,600,46), Rect2(0,304,600,44), Rect2(0,348,600,55)]
+const ROWS := [Rect2(0,304,600,44), Rect2(0,348,600,55)]
 const SPLASH_SECONDS := [6.6, 5.5, 5.4]
-const DEVELOPMENT_CREDITS: Array[String] = [
-	"Buck Bumble © 1998 Argonaut Software Limited. All rights reserved.",
-	"Developed by Argonaut Software Limited.",
-	"Distributed by Ubi Soft Entertainment.",
-	"LICENSED BY NINTENDO.",
-]
-const CREDITS_BASELINES := [375.0, 396.0, 417.0, 438.0]
+const DEVELOPMENT_CREDITS := BOOT_CARDS.ORIGINAL_CREDITS
 const ORIGINAL_OPENING := "res://assets/opening.ogv"
 const ORIGINAL_RUNTIME := 56.65
 const TITLE_THEME := "res://assets/title_theme.ogg"
 const TITLE_HANDOFF := 14.77
-const SPLASH_SCALE := 4
 const BADGE_ORIGIN := Vector2(534, 31)
 const BADGE_FACE := [Vector2(10,0),Vector2(94,0),Vector2(87,24),Vector2(0,24)]
 const CLASSIC_TYPE := preload("res://assets/fonts/LilitaOne-Regular.ttf")
@@ -33,13 +25,13 @@ const PALE_GOLD := Color("#ffe07d")
 const QUIET_GOLD := Color("#cfac3e")
 
 var screen: Screen = Screen.UBISOFT
-var selected := 0
+var selected := 3
 var elapsed := 0.0
 var flash := 0.0
 var axis_direction := 0
 var opening_video: VideoStreamPlayer
 var title_music: AudioStreamPlayer
-var splash_art: Texture2D = LOGOS
+var boot_cards := BOOT_CARDS.new()
 var build_mark: String
 var build_font: FontVariation
 var stage: Node3D
@@ -111,8 +103,6 @@ func _process(delta: float) -> void:
 
 func advance() -> void:
 	if screen == Screen.CHOOSE:
-		if selected == 0:
-			ORIGINAL_GAME.open_from(self)
 		flash = .32
 		return
 	elapsed = 0.0
@@ -152,7 +142,7 @@ func _enter_menu(music_from: float) -> void:
 	if is_instance_valid(opening_video):
 		opening_video.stop()
 		opening_video.hide()
-	selected = 0
+	selected = 3
 	elapsed = 0.0
 	screen = Screen.CHOOSE
 	title_clock = 0.0
@@ -171,6 +161,7 @@ func _navigate(direction: int) -> void:
 		return
 	var current := ACTIVE_ROWS.find(selected)
 	selected = ACTIVE_ROWS[posmod(current + direction, ACTIVE_ROWS.size())]
+	stage.cue_selection()
 	elapsed = 0.0
 	queue_redraw()
 
@@ -185,6 +176,7 @@ func _select_at(at: Vector2, pressed: bool) -> void:
 	for i in ROWS.size():
 		if ROWS[i].has_point(p):
 			if selected != ACTIVE_ROWS[i]:
+				stage.cue_selection()
 				elapsed = 0.0
 			selected = ACTIVE_ROWS[i]
 			if pressed:
@@ -211,7 +203,7 @@ func _input(event: InputEvent) -> void:
 					title_music.stop()
 					stage.hide()
 					screen = Screen.UBISOFT
-					selected = 0
+					selected = 3
 					elapsed = 0.0
 				elif screen == Screen.OPENING:
 					advance()
@@ -231,19 +223,6 @@ func _input(event: InputEvent) -> void:
 		_select_at(make_input_local(event).position, true)
 	elif event is InputEventScreenTouch and event.pressed and not Input.is_emulating_mouse_from_touch():
 		_select_at(make_input_local(event).position, true)
-
-func _sprite(source: Rect2, target: Rect2, tint := Color.WHITE) -> void:
-	if splash_art != null:
-		draw_texture_rect_region(splash_art, target,
-			Rect2(source.position * SPLASH_SCALE, source.size * SPLASH_SCALE), tint)
-
-func _draw_original_credits(strength: float) -> void:
-	var font := ThemeDB.fallback_font
-	var ink := Color(.76,.77,.90,strength)
-	for i in DEVELOPMENT_CREDITS.size():
-		var text_size := 16 if i == 0 else (17 if i < 3 else 18)
-		draw_string(font, Vector2(52, CREDITS_BASELINES[i]), DEVELOPMENT_CREDITS[i],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
 
 func _viewport_units() -> Vector2:
 	return (get_viewport_rect().size / scale).max(Vector2(640,480))
@@ -292,7 +271,7 @@ func _draw_jumbled_title() -> void:
 
 func _draw_restored_title() -> void:
 	_draw_jumbled_title()
-	var inset := Rect2(309,174,310,270)
+	var inset := Rect2(309,174,310,292)
 	draw_style_box(menu_panel,inset)
 	draw_line(Vector2(345,221),Vector2(584,221),Color(.86,.58,.24,.38),.8,true)
 	var caption := "CHOOSE YOUR GAME"
@@ -306,6 +285,9 @@ func _draw_restored_title() -> void:
 		if focused:
 			front = PALE_GOLD.lerp(Color("#fff3d0"),.5+.5*sin(title_clock*5.4))
 		_draw_embossed_label(TITLE_ROWS[i],TITLE_BASELINES[i]+lift,29 if focused else 27,front,focused)
+	var note := "FIRST MISSION NOT IN THIS BUILD"
+	var note_x := 466.0-title_font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x*.5
+	draw_string(title_font,Vector2(note_x,453),note,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#bbab97"))
 
 func _make_menu_panel() -> StyleBoxFlat:
 	var panel := StyleBoxFlat.new()
@@ -324,15 +306,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO,bounds),Color.BLACK)
 	draw_set_transform(home)
 	if screen < Screen.OPENING:
-		var length: float = SPLASH_SECONDS[screen]
-		var strength := smoothstep(0, .44, elapsed) * (1.0 - smoothstep(length-.58, length, elapsed))
-		var tint := Color(1,1,1,strength)
-		match screen:
-			Screen.UBISOFT: _sprite(Rect2(18,0,280,76), Rect2(59,114,522,142), tint)
-			Screen.ARGONAUT: _sprite(Rect2(371,21,223,231), Rect2(154,47,332,344), tint)
-			Screen.COPYRIGHT:
-				_sprite(Rect2(19,77,280,146), Rect2(44,35,552,287), tint)
-				_draw_original_credits(strength)
+		boot_cards.draw(self, screen, elapsed, SPLASH_SECONDS[screen], home, bounds)
 		return
 	if screen == Screen.OPENING:
 		if not is_instance_valid(opening_video) or opening_video.stream == null:

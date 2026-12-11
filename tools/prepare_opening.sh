@@ -7,10 +7,12 @@ source_url='https://archive.org/download/n-64-longplay-buck-bumble-us/N64_Longpl
 source_video="${1:-$source_url}"
 tmp="assets/opening.part.ogv"
 trap 'rm -f "$tmp"' EXIT
+# Light source-size deblocking leaves stronger edges intact. Re-encode from the
+# capture rather than the previous Theora deliverable, with higher video quality.
 ffmpeg -nostdin -y -hide_banner -loglevel error -rw_timeout 20000000 -ss 18.30 -i "$source_video" \
   -t 56.65 -map 0:v:0 -map 0:a:0 \
-  -vf 'fps=30,hqdn3d=0.84:0.67:1.12:0.90,deband=1thr=0.008:2thr=0.010:3thr=0.010:range=10:blur=0,scale=1920:1332:flags=spline+accurate_rnd,cas=0.28,setsar=1,format=yuv420p' \
-  -c:v libtheora -q:v 7 -g 60 -c:a libvorbis -q:a 5 -map_metadata -1 "$tmp"
+  -vf 'fps=30,deblock=filter=weak:block=8:alpha=0.055:beta=0.032:gamma=0.028:delta=0.028,hqdn3d=0.94:0.78:1.08:1.29,deband=1thr=0.008:2thr=0.011:3thr=0.011:range=10:blur=0,scale=1920:1332:flags=spline+accurate_rnd+full_chroma_int,cas=0.23,setsar=1,format=yuv420p' \
+  -c:v libtheora -q:v 8 -g 60 -c:a libvorbis -q:a 5 -map_metadata -1 "$tmp"
 python3 - "$tmp" <<'PY'
 import json, subprocess, sys
 probe = json.loads(subprocess.check_output([

@@ -86,14 +86,10 @@ jobs:
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
           godot --headless --script tests/attract_smoke.gd
+          godot --headless --script tests/title_performance_smoke.gd
           godot --headless --export-release 'Web' dist/web/index.html
           test -s dist/web/index.pck
           test -s dist/web/index.wasm
-      - name: Test and stage the optional local cartridge player
-        run: |
-          godot --headless --script tests/cartridge_smoke.gd
-          node tests/cartridge_web.cjs
-          bash tools/stage_cartridge.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Buck-Bumble-Web

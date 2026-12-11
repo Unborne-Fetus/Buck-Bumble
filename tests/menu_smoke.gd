@@ -29,7 +29,7 @@ func _run() -> void:
 		and menu.scale.is_equal_approx(Vector2(2.25,2.25))
 		and menu.stage != null and menu.stage.hero_model != null and not menu.stage.visible
 		and Engine.max_fps == 60 and ProjectSettings.get_setting("display/window/stretch/aspect") == "expand"
-		and menu.splash_art.get_width()==2568 and menu.splash_art.get_height()==1080
+		and menu.boot_cards != null and menu.BOOT_CARDS.UBISOFT.get_width()>=700
 		and menu.DEVELOPMENT_CREDITS.size()==4,
 		"restored native art, adaptive widescreen, and 60 FPS cap are required"): return
 	for expected in [menu.Screen.ARGONAUT,menu.Screen.COPYRIGHT,menu.Screen.OPENING]:
@@ -53,7 +53,7 @@ func _run() -> void:
 		if menu.screen==menu.Screen.CHOOSE:
 			break
 		await create_timer(.15).timeout
-	if not _require(menu.screen==menu.Screen.CHOOSE and menu.selected==0 and not video.visible and menu.stage.visible and menu.stage.view.current
+	if not _require(menu.screen==menu.Screen.CHOOSE and menu.selected==3 and not video.visible and menu.stage.visible and menu.stage.view.current
 		and menu.stage.near_wing != null and menu.stage.far_wing != null
 		and menu.stage.sparks.instance_count >= 100,
 		"original cutscene did not finish naturally at the menu"): return
@@ -64,7 +64,7 @@ func _run() -> void:
 		"title theme must continue in sync from the cutscene"): return
 	_key(KEY_DOWN)
 	await process_frame
-	if not _require(menu.selected==3,"unavailable two-player and load rows should be skipped"): return
+	if not _require(menu.selected==4,"unavailable mission, two-player and load rows should be skipped"): return
 	_key(KEY_ENTER)
 	await process_frame
 	if not _require(menu.screen==menu.Screen.CHOOSE and current_scene==menu,"menu started gameplay"): return
