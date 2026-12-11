@@ -81,6 +81,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/pages/
+          name: buck-pages-${{ github.run_attempt }}
 
   deploy:
     if: github.ref == 'refs/heads/main'
@@ -100,3 +101,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: pages
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: buck-pages-${{ github.run_attempt }}
