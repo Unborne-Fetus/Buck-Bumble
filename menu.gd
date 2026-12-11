@@ -3,7 +3,6 @@ extends Control
 enum Screen { UBISOFT, ARGONAUT, COPYRIGHT, OPENING, CHOOSE }
 const OPTIONS: Array[String] = ["START 1P GAME", "START 2P GAME", "LOAD GAME", "TRAINING", "OPTIONS"]
 const ACTIVE_ROWS := [0, 3, 4]
-const Opening := preload("res://opening.gd")
 const LOGOS := preload("res://assets/startup_logos.png")
 const BASE := preload("res://assets/title/ntsc-menu.jpg")
 const LO := [preload("res://assets/title/start-0.jpg"), preload("res://assets/title/training-0.jpg"), preload("res://assets/title/options-0.jpg")]
@@ -13,25 +12,48 @@ const IMAGE_RECT := Rect2(0, 18, 640, 444)
 const ROWS := [Rect2(0,183,600,46), Rect2(0,304,600,44), Rect2(0,348,600,55)]
 const SPLASH_SECONDS := [6.6, 5.5, 5.4]
 const DEVELOPMENT_CREDITS := Rect2(21, 221, 282, 49)
+const ORIGINAL_OPENING := "res://assets/opening.ogv"
+const ORIGINAL_RUNTIME := 56.65
+const TITLE_THEME := "res://assets/title_theme.ogg"
+const TITLE_HANDOFF := 14.77
+const SPLASH_SCALE := 2
 
 var screen: Screen = Screen.UBISOFT
 var selected := 0
 var elapsed := 0.0
 var flash := 0.0
 var axis_direction := 0
-var opening_stage: Opening
-var opening_view: SubViewport
+var opening_video: VideoStreamPlayer
+var title_music: AudioStreamPlayer
+var splash_art: ImageTexture
+var build_label: Label
+
+func _ready() -> void:
+	var sprites := LOGOS.get_image()
+	sprites.resize(sprites.get_width() * SPLASH_SCALE, sprites.get_height() * SPLASH_SCALE, Image.INTERPOLATE_LANCZOS)
+	splash_art = ImageTexture.create_from_image(sprites)
+	build_label = Label.new()
+	build_label.name = "BuildVersion"
+	build_label.text = "VER " + str(ProjectSettings.get_setting("application/config/version"))
+	build_label.position = Vector2(495, 1)
+	build_label.custom_minimum_size = Vector2(133, 16)
+	build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	build_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	build_label.add_theme_font_size_override("font_size", 11)
+	build_label.add_theme_color_override("font_color", Color("#d7cead"))
+	build_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	build_label.z_index = 2
+	add_child(build_label)
+	title_music = AudioStreamPlayer.new()
+	title_music.name = "TitleTheme"
+	title_music.volume_db = 1.35
+	add_child(title_music)
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	flash = maxf(0,flash-delta)
 	if screen < Screen.OPENING and elapsed >= SPLASH_SECONDS[screen]:
 		advance()
-	elif screen == Screen.OPENING:
-		if elapsed >= Opening.RUN_TIME:
-			advance()
-		else:
-			opening_stage.show_time(elapsed)
 	queue_redraw()
 
 func advance() -> void:
@@ -45,24 +67,45 @@ func advance() -> void:
 		Screen.COPYRIGHT:
 			screen = Screen.OPENING
 			_open_opening()
-		Screen.OPENING:
-			opening_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			selected = 0
-			screen = Screen.CHOOSE
+		Screen.OPENING: _enter_menu(0.0)
 
 func _open_opening() -> void:
-	if opening_view == null:
-		opening_view = SubViewport.new()
-		opening_view.name = "OpeningViewport"
-		opening_view.size = Vector2i(640, 444)
-		opening_view.own_world_3d = true
-		opening_view.disable_3d = false
-		opening_view.msaa_3d = Viewport.MSAA_DISABLED
-		add_child(opening_view)
-		opening_stage = Opening.new()
-		opening_view.add_child(opening_stage)
-	opening_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	opening_stage.show_time(0.0)
+	if opening_video == null:
+		opening_video = VideoStreamPlayer.new()
+		opening_video.name = "OriginalOpening"
+		opening_video.expand = true
+		opening_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		opening_video.position = IMAGE_RECT.position
+		opening_video.size = IMAGE_RECT.size
+		opening_video.z_index = 1
+		opening_video.finished.connect(_opening_finished)
+		add_child(opening_video)
+	if opening_video.stream == null and ResourceLoader.exists(ORIGINAL_OPENING):
+		opening_video.stream = load(ORIGINAL_OPENING)
+	if opening_video.stream == null:
+		push_error("Original opening is missing. Run bash tools/prepare_opening.sh before export.")
+		return
+	opening_video.show()
+	opening_video.play()
+
+func _opening_finished() -> void:
+	if screen == Screen.OPENING:
+		_enter_menu(TITLE_HANDOFF)
+
+func _enter_menu(music_from: float) -> void:
+	if is_instance_valid(opening_video):
+		opening_video.stop()
+		opening_video.hide()
+	selected = 0
+	elapsed = 0.0
+	screen = Screen.CHOOSE
+	if title_music.stream == null and ResourceLoader.exists(TITLE_THEME):
+		title_music.stream = load(TITLE_THEME)
+		(title_music.stream as AudioStreamOggVorbis).loop = true
+	if title_music.stream != null:
+		title_music.play(music_from)
+	else:
+		push_error("Original title theme is missing. Run bash tools/prepare_opening.sh before export.")
 
 func _navigate(direction: int) -> void:
 	if screen != Screen.CHOOSE:
@@ -97,6 +140,7 @@ func _input(event: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: advance()
 			KEY_ESCAPE:
 				if screen == Screen.CHOOSE:
+					title_music.stop()
 					screen = Screen.UBISOFT
 					selected = 0
 					elapsed = 0.0
@@ -120,7 +164,9 @@ func _input(event: InputEvent) -> void:
 		_select_at(make_input_local(event).position, true)
 
 func _sprite(source: Rect2, target: Rect2, tint := Color.WHITE) -> void:
-	draw_texture_rect_region(LOGOS, target, source, tint)
+	if splash_art != null:
+		draw_texture_rect_region(splash_art, target,
+			Rect2(source.position * SPLASH_SCALE, source.size * SPLASH_SCALE), tint)
 
 func _draw() -> void:
 	draw_rect(Rect2(0,0,640,480),Color.BLACK)
@@ -136,7 +182,9 @@ func _draw() -> void:
 				_sprite(DEVELOPMENT_CREDITS, Rect2(46,348,550,95), tint)
 		return
 	if screen == Screen.OPENING:
-		_draw_opening()
+		if not is_instance_valid(opening_video) or opening_video.stream == null:
+			draw_string(ThemeDB.fallback_font, Vector2(42, 408),
+				"Original opening asset missing. Enter: game select.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		return
 	draw_texture_rect(BASE,IMAGE_RECT,false)
 	var choice := ACTIVE_ROWS.find(selected)
@@ -151,19 +199,3 @@ func _draw() -> void:
 	var enter := 1.0 - smoothstep(0,.25,elapsed)
 	if selected == 0 and enter > .0 and flash <= .0:
 		draw_rect(IMAGE_RECT,Color(0,0,0,enter*.45))
-
-func _draw_opening() -> void:
-	if opening_view == null:
-		return
-	draw_texture_rect(opening_view.get_texture(),IMAGE_RECT,false)
-	var i := Opening.shot_at(elapsed)
-	var font := ThemeDB.fallback_font
-	var paragraph := TextParagraph.new()
-	paragraph.width = 469
-	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
-	paragraph.add_string(Opening.CAPTIONS[i], font, 18)
-	draw_rect(Rect2(43, 330, 554, 100), Color(.18,.16,.12,.61))
-	paragraph.draw(get_canvas_item(),Vector2(58,347),Color("#e8e9db"))
-	var darkness := 1.0 - smoothstep(0,.45,elapsed) + smoothstep(Opening.RUN_TIME-.65,Opening.RUN_TIME,elapsed)
-	if darkness > 0.0:
-		draw_rect(IMAGE_RECT,Color(0,0,0,clampf(darkness,0,1)))

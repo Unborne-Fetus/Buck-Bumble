@@ -34,6 +34,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist/web
           touch dist/.gdignore
+          bash tools/prepare_opening.sh
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
           godot --headless --export-release 'Web' dist/web/index.html
