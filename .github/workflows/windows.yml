@@ -10,35 +10,59 @@ permissions:
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 9
     env:
       GODOT_TAG: 4.7.2-stable
       GODOT_TEMPLATES: 4.7.2.stable
     steps:
       - uses: actions/checkout@v4
+      - name: Restore Godot editor and windows template
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/buck-godot
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: buck-godot-${{ runner.os }}-4.7.2-windows
       - name: Install matching Godot editor and templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_TAG"
-          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
+          mkdir -p "$HOME/.cache/buck-godot" "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
           curl -fsSL --retry 3 "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip" -o "$RUNNER_TEMP/editor.zip"
-          unzip -qo "$RUNNER_TEMP/editor.zip" -d "$RUNNER_TEMP/godot"
-          mv "$RUNNER_TEMP/godot/Godot_v${GODOT_TAG}_linux.x86_64" "$RUNNER_TEMP/godot/godot"
-          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          unzip -qo "$RUNNER_TEMP/editor.zip" -d "$HOME/.cache/buck-godot"
+          mv "$HOME/.cache/buck-godot/Godot_v${GODOT_TAG}_linux.x86_64" "$HOME/.cache/buck-godot/godot"
           curl -fsSL --retry 3 "$base/Godot_v${GODOT_TAG}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
           unzip -jo "$RUNNER_TEMP/templates.tpz" templates/version.txt templates/windows_release_x86_64.exe -d "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
-      - name: Verify startup and export both demo packages
+      - name: Put the cached editor on PATH
+        run: echo "$HOME/.cache/buck-godot" >> "$GITHUB_PATH"
+      - name: Restore prepared N64 footage and music
+        uses: actions/cache@v4
+        id: media-cache
+        with:
+          path: |
+            assets/opening.ogv
+            assets/title_theme.ogg
+          key: buck-n64-media-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_opening.sh') }}
+      - name: Prepare media on a cold cache
+        if: steps.media-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist/windows
-          touch dist/.gdignore
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           bash tools/prepare_opening.sh
+          echo "BUCK MEDIA PREP: ${SECONDS}s"
+      - name: Verify startup and export demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/windows
+          touch dist/.gdignore
           godot --headless --editor --import
           godot --headless --script tests/menu_smoke.gd
           godot --headless --export-release 'Windows Desktop' dist/windows/Buck-Bumble-Menu-Demo.exe

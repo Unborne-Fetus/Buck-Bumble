@@ -4,9 +4,6 @@ enum Screen { UBISOFT, ARGONAUT, COPYRIGHT, OPENING, CHOOSE }
 const OPTIONS: Array[String] = ["START 1P GAME", "START 2P GAME", "LOAD GAME", "TRAINING", "OPTIONS"]
 const ACTIVE_ROWS := [0, 3, 4]
 const LOGOS := preload("res://assets/startup_logos.png")
-const BASE := preload("res://assets/title/ntsc-menu.jpg")
-const LO := [preload("res://assets/title/start-0.jpg"), preload("res://assets/title/training-0.jpg"), preload("res://assets/title/options-0.jpg")]
-const HI := [preload("res://assets/title/start-1.jpg"), preload("res://assets/title/training-1.jpg"), preload("res://assets/title/options-1.jpg")]
 const SOURCE_SIZE := Vector2(600, 416)
 const IMAGE_RECT := Rect2(0, 18, 640, 444)
 const ROWS := [Rect2(0,183,600,46), Rect2(0,304,600,44), Rect2(0,348,600,55)]
@@ -17,10 +14,15 @@ const ORIGINAL_RUNTIME := 56.65
 const TITLE_THEME := "res://assets/title_theme.ogg"
 const TITLE_HANDOFF := 14.77
 const SPLASH_SCALE := 3
-const HD_DIR := "res://assets/title_hd/"
 const BADGE_ORIGIN := Vector2(534, 31)
 const BADGE_FACE := [Vector2(10,0),Vector2(94,0),Vector2(87,24),Vector2(0,24)]
-const PULSE_NAMES := ["start","training","options"]
+const CLASSIC_TYPE := preload("res://assets/fonts/LilitaOne-Regular.ttf")
+const CLEAN_PLATE := preload("res://assets/title/restored_backdrop.webp")
+const TITLE_ROWS := ["Start 1P Game","Start 2P Game","Load Game","Training","Options"]
+const TITLE_BASELINES := [252.0,294.0,338.0,381.0,429.0]
+const EDGE_GOLD := Color("#efa94f")
+const PALE_GOLD := Color("#ffe07d")
+const QUIET_GOLD := Color("#cfac3e")
 
 var screen: Screen = Screen.UBISOFT
 var selected := 0
@@ -32,11 +34,17 @@ var title_music: AudioStreamPlayer
 var splash_art: ImageTexture
 var build_mark: String
 var build_font: FontVariation
-var title_art: Texture2D
-var pulse_lo: Array[Texture2D] = []
-var pulse_hi: Array[Texture2D] = []
+var smoke_glow: ImageTexture
+var title_clock := 0.0
+var title_font: FontVariation
 
 func _ready() -> void:
+	Engine.max_fps = 60
+	get_viewport().size_changed.connect(_sync_opening_position)
+	title_font = FontVariation.new()
+	title_font.base_font = CLASSIC_TYPE
+	title_font.variation_transform = Transform2D(Vector2(1,0), Vector2(-.12,1), Vector2.ZERO)
+	smoke_glow = _make_smoke_glow()
 	var sprites := LOGOS.get_image()
 	sprites.resize(sprites.get_width() * SPLASH_SCALE, sprites.get_height() * SPLASH_SCALE, Image.INTERPOLATE_LANCZOS)
 	splash_art = ImageTexture.create_from_image(sprites)
@@ -45,26 +53,19 @@ func _ready() -> void:
 	build_font.base_font = ThemeDB.fallback_font
 	build_font.variation_embolden = .85
 	build_font.variation_transform = Transform2D(Vector2(1,0),Vector2(-.14,1),Vector2.ZERO)
-	title_art = _hd_texture("ntsc-menu", BASE)
-	for i in PULSE_NAMES.size():
-		pulse_lo.append(_hd_texture(PULSE_NAMES[i] + "-0", LO[i]))
-		pulse_hi.append(_hd_texture(PULSE_NAMES[i] + "-1", HI[i]))
 	title_music = AudioStreamPlayer.new()
 	title_music.name = "TitleTheme"
 	title_music.volume_db = 1.35
 	add_child(title_music)
 
-func _hd_texture(filename: String, fallback: Texture2D) -> Texture2D:
-	var path := HD_DIR + filename + ".png"
-	return load(path) if ResourceLoader.exists(path) else fallback
-
 func _draw_build_stamp() -> void:
 	# Embossed, beveled ochre hardware matching the original purple/gold title art.
+	var mark_origin := BADGE_ORIGIN + Vector2(_frame_offset().x, 0)
 	var face := PackedVector2Array()
 	var shadow := PackedVector2Array()
 	for corner: Vector2 in BADGE_FACE:
-		face.append(corner + BADGE_ORIGIN)
-		shadow.append(corner + BADGE_ORIGIN + Vector2(2,3))
+		face.append(corner + mark_origin)
+		shadow.append(corner + mark_origin + Vector2(2,3))
 	draw_colored_polygon(shadow, Color(.06,.034,.022,.90))
 	draw_polygon(face, PackedColorArray([Color("#4d382a"),Color("#2f2023"),
 		Color("#211721"),Color("#3e2c2b")]))
@@ -73,16 +74,19 @@ func _draw_build_stamp() -> void:
 	draw_line(face[1], face[2], Color("#945a28"), .8, true)
 	draw_line(face[2], face[3], Color("#211009"), 1.15, true)
 	for bolt: Vector2 in [Vector2(12,12), Vector2(80,12)]:
-		draw_circle(BADGE_ORIGIN + bolt + Vector2(.45,1), 1.45, Color("#201114"))
-		draw_circle(BADGE_ORIGIN + bolt, 1.17, Color("#b08047"))
+		draw_circle(mark_origin + bolt + Vector2(.45,1), 1.45, Color("#201114"))
+		draw_circle(mark_origin + bolt, 1.17, Color("#b08047"))
 	var text_width := build_font.get_string_size(build_mark,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
-	var where := BADGE_ORIGIN + Vector2(48.0 - text_width * .5,17)
+	var where := mark_origin + Vector2(48.0 - text_width * .5,17)
+	var gleam := .75 + .25 * sin(title_clock * 1.4)
 	draw_string_outline(build_font,where+Vector2(.6,.9),build_mark,HORIZONTAL_ALIGNMENT_LEFT,-1,12,2,Color("#211017"))
-	draw_string(build_font,where,build_mark,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#ffdb7b"))
+	draw_string(build_font,where,build_mark,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#e9b859").lerp(Color("#ffed9a"),gleam))
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	flash = maxf(0,flash-delta)
+	if screen == Screen.CHOOSE:
+		title_clock += delta
 	if screen < Screen.OPENING and elapsed >= SPLASH_SECONDS[screen]:
 		advance()
 	queue_redraw()
@@ -106,7 +110,7 @@ func _open_opening() -> void:
 		opening_video.name = "OriginalOpening"
 		opening_video.expand = true
 		opening_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		opening_video.position = IMAGE_RECT.position
+		opening_video.position = IMAGE_RECT.position + _frame_offset()
 		opening_video.size = IMAGE_RECT.size
 		opening_video.z_index = 1
 		opening_video.finished.connect(_opening_finished)
@@ -116,6 +120,7 @@ func _open_opening() -> void:
 	if opening_video.stream == null:
 		push_error("Original opening is missing. Run bash tools/prepare_opening.sh before export.")
 		return
+	_sync_opening_position()
 	opening_video.show()
 	opening_video.play()
 
@@ -130,6 +135,7 @@ func _enter_menu(music_from: float) -> void:
 	selected = 0
 	elapsed = 0.0
 	screen = Screen.CHOOSE
+	title_clock = 0.0
 	if title_music.stream == null and ResourceLoader.exists(TITLE_THEME):
 		title_music.stream = load(TITLE_THEME)
 		(title_music.stream as AudioStreamOggVorbis).loop = true
@@ -151,7 +157,7 @@ func _select_at(at: Vector2, pressed: bool) -> void:
 		if pressed:
 			advance()
 		return
-	var p := (at - IMAGE_RECT.position) / IMAGE_RECT.size * SOURCE_SIZE
+	var p := (at - _frame_offset() - IMAGE_RECT.position) / IMAGE_RECT.size * SOURCE_SIZE
 	if p.x < 150.0 or p.x > 450.0:
 		return
 	for i in ROWS.size():
@@ -175,6 +181,8 @@ func _input(event: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: advance()
 			KEY_ESCAPE:
 				if screen == Screen.CHOOSE:
+					if OS.has_feature("web"):
+						JavaScriptBridge.eval("if (window.parent !== window) window.parent.postMessage('buck-bumble-title-restart', window.location.origin);")
 					title_music.stop()
 					screen = Screen.UBISOFT
 					selected = 0
@@ -203,8 +211,81 @@ func _sprite(source: Rect2, target: Rect2, tint := Color.WHITE) -> void:
 		draw_texture_rect_region(splash_art, target,
 			Rect2(source.position * SPLASH_SCALE, source.size * SPLASH_SCALE), tint)
 
+func _viewport_units() -> Vector2:
+	return (get_viewport_rect().size / scale).max(Vector2(640,480))
+
+func _frame_offset() -> Vector2:
+	return (_viewport_units() - Vector2(640,480)) * .5
+
+func _sync_opening_position() -> void:
+	if is_instance_valid(opening_video):
+		opening_video.position = IMAGE_RECT.position + _frame_offset()
+
+func _make_smoke_glow() -> ImageTexture:
+	var glow := Image.create(128,128,false,Image.FORMAT_RGBA8)
+	for x in 128:
+		for y in 128:
+			var r := Vector2(x-63.5,y-63.5).length()/63.5
+			glow.set_pixel(x,y,Color(1,1,1,pow(maxf(0,1-r),2.6)))
+	return ImageTexture.create_from_image(glow)
+
+func _draw_widescreen_air(bounds: Vector2, home: Vector2, time: float) -> void:
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(Vector2.ZERO,bounds),Color("#080609"))
+	var width := bounds.x
+	draw_texture_rect(smoke_glow,Rect2(-width*.17,4,width*1.34,bounds.y*.99),false,Color(.33,.10,.048,.91))
+	draw_texture_rect(smoke_glow,Rect2(-124 + sin(time*.34)*26,114,509,432),false,Color(.48,.22,.072,.43))
+	draw_texture_rect(smoke_glow,Rect2(width-391 + cos(time*.29)*25,32,547,452),false,Color(.21,.10,.24,.46))
+	# Embers continue out into extra screen space. The original movie itself is never stretched.
+	for k in 46:
+		var speed := 9 + posmod(k*41,26)
+		var x := fposmod(float(k)*107.71 + time*float(speed)*.52,width)
+		var y := fposmod(452.0 + float(k)*71.13 - time*float(speed),bounds.y)
+		var away := absf(x-(home.x+320.0))
+		if away < 206.0:
+			continue
+		var alpha := .24+.25*pow(.5+.5*sin(float(k)+time*2.6),2)
+		var dot_size := .54 + float(k%5)*.20
+		draw_circle(Vector2(x,y),dot_size,Color(.92,.48,.17,alpha),true,-1,true)
+		if k%5 == 0:
+			draw_line(Vector2(x-1.6,y+3.3),Vector2(x,y),Color(.86,.30,.11,alpha*.52),.6,true)
+
+func _draw_embossed_label(phrase: String, baseline: float, height: int, front: Color, selected_now: bool) -> void:
+	var width := title_font.get_string_size(phrase,HORIZONTAL_ALIGNMENT_LEFT,-1,height).x
+	var x := 320.0 - width*.5
+	var origin := Vector2(x,baseline)
+	draw_string_outline(title_font,origin+Vector2(0,2),phrase,HORIZONTAL_ALIGNMENT_LEFT,-1,height,3,Color(.075,.036,.039,.78))
+	for d in [4.0,3.0,2.0]:
+		draw_string(title_font,origin+Vector2(0,d),phrase,HORIZONTAL_ALIGNMENT_LEFT,-1,height,Color("#71512b") if selected_now else Color("#544126"))
+	draw_string(title_font,origin,phrase,HORIZONTAL_ALIGNMENT_LEFT,-1,height,front)
+	if selected_now:
+		var sheen := .32 + .30*sin(title_clock*6.4)
+		draw_line(Vector2(x+10,baseline+6),Vector2(x+width-10,baseline+6),Color(1,.79,.38,sheen),1.05,true)
+
+func _draw_restored_title() -> void:
+	var t := title_clock
+	var drift := Vector2(sin(t*.93)*2.5,cos(t*1.32)*2.1)
+	var breath := 1.0+.009*sin(t*1.15)
+	var at := IMAGE_RECT.get_center() - IMAGE_RECT.size * breath*.5 + drift
+	draw_texture_rect(CLEAN_PLATE,Rect2(at,IMAGE_RECT.size*breath),false)
+	_draw_embossed_label("BUCK BUMBLE",72.0 + sin(t*1.6)*2.4,50,PALE_GOLD,true)
+	for i in TITLE_ROWS.size():
+		var enabled := ACTIVE_ROWS.has(i)
+		var focused := i == selected
+		var lift := -1.7 + 1.6*sin(t*5.4) if focused else 0.0
+		var front := QUIET_GOLD if enabled else Color("#96816c")
+		if focused:
+			front = PALE_GOLD.lerp(Color("#fff3d0"),.5+.5*sin(t*5.4))
+		_draw_embossed_label(TITLE_ROWS[i],TITLE_BASELINES[i]+lift,29 if focused else 27,front,focused)
+
 func _draw() -> void:
-	draw_rect(Rect2(0,0,640,480),Color.BLACK)
+	var home := _frame_offset()
+	var bounds := _viewport_units()
+	if screen == Screen.CHOOSE:
+		_draw_widescreen_air(bounds,home,title_clock)
+	else:
+		draw_rect(Rect2(Vector2.ZERO,bounds),Color.BLACK)
+	draw_set_transform(home)
 	if screen < Screen.OPENING:
 		var length: float = SPLASH_SECONDS[screen]
 		var strength := smoothstep(0, .44, elapsed) * (1.0 - smoothstep(length-.58, length, elapsed))
@@ -221,17 +302,5 @@ func _draw() -> void:
 			draw_string(ThemeDB.fallback_font, Vector2(42, 408),
 				"Original opening asset missing. Enter: game select.", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 		return
-	draw_texture_rect(title_art,IMAGE_RECT,false)
-	var choice := ACTIVE_ROWS.find(selected)
-	if choice < 0:
-		return
-	var crop: Rect2 = ROWS[choice]
-	var target := Rect2(IMAGE_RECT.position + crop.position / SOURCE_SIZE * IMAGE_RECT.size,
-		crop.size / SOURCE_SIZE * IMAGE_RECT.size)
-	draw_texture_rect(pulse_lo[choice],target,false)
-	var pulse := pow(.5+.5*cos(elapsed * TAU * 2.0),2.5)
-	draw_texture_rect(pulse_hi[choice],target,false,Color(1,1,1,maxf(pulse,flash/.32)))
-	var enter := 1.0 - smoothstep(0,.25,elapsed)
-	if selected == 0 and enter > .0 and flash <= .0:
-		draw_rect(IMAGE_RECT,Color(0,0,0,enter*.45))
+	_draw_restored_title()
 	_draw_build_stamp()

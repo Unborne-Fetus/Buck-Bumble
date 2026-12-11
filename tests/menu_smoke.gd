@@ -27,9 +27,10 @@ func _run() -> void:
 	if not _require(ProjectSettings.get_setting("display/window/size/viewport_width")==1440
 		and ProjectSettings.get_setting("display/window/size/viewport_height")==1080
 		and menu.scale.is_equal_approx(Vector2(2.25,2.25))
-		and menu.title_art.get_width()==1440 and menu.pulse_lo[0].get_width()==1440
-		and menu.pulse_hi[2].get_width()==1440 and menu.splash_art.get_width()==3 * menu.LOGOS.get_width(),
-		"HD viewport must be backed by restored HD title and logo textures"): return
+		and menu.CLEAN_PLATE.get_width()>=1440 and menu.CLEAN_PLATE.get_height()>=1000
+		and Engine.max_fps == 60 and ProjectSettings.get_setting("display/window/stretch/aspect") == "expand"
+		and menu.splash_art.get_width()==3 * menu.LOGOS.get_width(),
+		"restored native art, adaptive widescreen, and 60 FPS cap are required"): return
 	for expected in [menu.Screen.ARGONAUT,menu.Screen.COPYRIGHT,menu.Screen.OPENING]:
 		menu.elapsed = menu.SPLASH_SECONDS[menu.screen]-.001
 		await process_frame
@@ -73,5 +74,10 @@ func _run() -> void:
 	await create_timer(.18).timeout
 	if not _require(menu.title_music.playing and menu.title_music.get_playback_position() < 1.0
 		and not menu.opening_video.visible,"skipping should start the theme from its beginning"): return
-	print("BUCK MENU PASS: original 56.65-second opening finished into the matched title cue; skip, integrated version stamp and 1080-line presentation verified.")
+	menu.title_music.stop()
+	menu.opening_video.stop()
+	menu.queue_free()
+	await process_frame
+	await process_frame
+	print("BUCK MENU PASS: original 56.65-second opening finished into the matched title cue; skip, restored art, adaptive layout, and 60 FPS cap verified.")
 	quit()

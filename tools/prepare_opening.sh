@@ -42,14 +42,3 @@ assert 156.5 <= float(probe['format']['duration']) <= 158.0
 print('BUCK TITLE THEME PASS: complete 2:37 stereo N64 title cue.')
 PY
 mv "$audio_tmp" assets/title_theme.ogg
-
-# Restore the N64 title frames and highlight strips to the HD canvas. The
-# source pixels, colors, and original title geometry remain the reference.
-mkdir -p assets/title_hd
-for source in assets/title/*.jpg; do
-  target="assets/title_hd/$(basename "$source" .jpg).png"
-  ffmpeg -nostdin -y -hide_banner -loglevel error -i "$source" -frames:v 1 \
-    -vf 'hqdn3d=0.5:0.45:0:0,scale=1440:-2:flags=lanczos+accurate_rnd,unsharp=5:5:0.52:5:5:0' \
-    -compression_level 6 -update 1 "$target"
-done
-echo "BUCK HD TITLE PASS: restored title artwork and all six pulse textures at 1440 pixels wide."
