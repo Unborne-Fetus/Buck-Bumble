@@ -9,5 +9,9 @@
     "revision": "e4342ae030a9d94aa97a81aafd3368ed7daa74df"
   },
   "disassembler": "spimdisasm==1.43.0",
-  "decoder": "rabbitizer==1.16.2"
+  "decoder": "rabbitizer==1.16.2",
+  "renderer": {
+    "repository": "https://github.com/rt64/rt64.git",
+    "revision": "23cab603c4f9f4a8b369b38e036f1aa484603878"
+  }
 }

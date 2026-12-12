@@ -6,10 +6,10 @@ time for the host CPU. The game functions are editable source files under
 live in [native/src/recovered.c](native/src/recovered.c) and are selected by the
 native build.
 
-**This is not a finished playable port.** The full native boot path, rendering,
-audio task processing, input and save behavior still need integration and
-validation. A successful C translation or library build does not prove those
-systems or all game paths work.
+**This is not a finished playable port.** Native startup now renders the
+original startup prompt, publisher logos and story introduction, and accepts
+controller input. Menus, missions and saving are not yet validated. The audio
+DSP executes compiled C++ ahead of time.
 
 The native build does not use the previous EmulatorJS/Mupen runtime. Its source
 is archived under `legacy/emulated-player/` and is excluded from builds and
@@ -17,10 +17,10 @@ deployments. There is no emulation fallback.
 
 ## Current source
 
-- 1,910 reviewed function candidates with ROM/RAM addresses and sizes.
-- 1,858 translated C implementations, including every current candidate in the
-  main game-code range; 41 SDK symbols map to native platform services.
-- 11 untranslated platform/debug/data candidates, retained with diagnostics.
+- 1,918 reviewed function candidates with ROM/RAM addresses and sizes.
+- 1,865 translated C implementations, including every current candidate in the
+  main game-code range; 46 SDK symbols map to native platform services.
+- 7 untranslated platform/debug/data candidates, retained with diagnostics.
   The host exits if an unresolved target is called rather than fabricating a
   result.
 - Readable source for the audio heap initializer/allocator and a seven-byte
@@ -65,10 +65,34 @@ This fetches the pinned N64ModernRuntime sources for host threads, queues,
 timers and cartridge asset reads. An existing checkout can be supplied with
 `-DBUCK_RUNTIME_SOURCE_DIR=/path/N64ModernRuntime`.
 
-The probe executes statically compiled C. Its headless renderer is only a
-validation boundary: it reports an emitted display list and exits. It does not
-render a game frame, implement missing audio microcode, or claim to be a
-playable build. Unsupported calls and a boot timeout fail explicitly.
+The probe executes statically compiled C and the compiled audio DSP. It
+succeeds only after graphics submission and a completed audio task. Its
+headless renderer does not draw a frame. Unsupported calls, DSP failures and
+a boot timeout fail explicitly.
+
+## Experimental native player
+
+The `buck_bumble` target connects the compiled game and audio DSP to an RT64
+host GPU renderer, SDL input and SDL audio output. It has no game CPU
+interpreter. This is an experimental build with the startup limitation above.
+
+```sh
+cmake -S . -B build/player -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/player --target buck_bumble --config Release -j 3
+./build/player/buck_bumble '/path/Buck Bumble (USA).z64'
+```
+
+Windows CI uses Clang and Ninja in a Visual Studio developer environment and
+packages `buck_bumble.exe` with SDL2 and compiler DLLs. Download the
+`Buck-Bumble-Native-Experimental-Windows` artifact from a successful workflow
+run, extract the whole archive, and pass the ROM path to the executable.
+Linux builds need SDL2 and D-Bus development headers, plus a Vulkan driver.
+Both runtime and renderer sources are fetched at pinned revisions.
+
+Keyboard: WASD is the stick, J is A, K is B, Space is Z, Enter is Start,
+Q/E are L/R, and the arrow keys are the C buttons. A connected SDL game
+controller uses its left stick, A/B/Start, shoulders, left trigger and right
+stick. Esc closes the player. Controller Pak saving is not implemented yet.
 
 ## Reproduce the translation
 
@@ -94,11 +118,9 @@ code or replacing instructions with NOPs.
 
 ## Next integration work
 
-Identify and validate the remaining native SDK boundaries, trace a complete boot
-through display-list submission, connect a host renderer, statically translate
-the required audio task code, and validate original menus, missions, controller
-input and saves. Naming, data structures, and readable source reconstruction
-continue alongside that work.
+Validate original menus and missions, and implement native progress saving.
+Naming, data structures, and readable
+source reconstruction continue alongside that work.
 
 Buck Bumble was developed by Argonaut Software and published by Ubi Soft.
 Original game code/assets retain their ownership. Project-authored adapters and

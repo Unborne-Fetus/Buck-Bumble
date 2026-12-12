@@ -1,0 +1,16 @@
+[
+  {
+    "name": "func_800189AC",
+    "original_failure": "Negative offset for sw to stack: -16\nFailed to analyze func_800189AC\nError recompiling func_800189AC",
+    "old_size": 4024,
+    "corrected_size": 176,
+    "validation": "The pinned static recompiler translates the corrected range successfully. Original instructions were retained; only unreachable trailing bytes were excluded."
+  },
+  {
+    "name": "func_8002D590",
+    "original_failure": "Unhandled instruction: INVALID\nError in recompiling func_8002D590, clearing output file\nError recompiling func_8002D590",
+    "old_size": 1264,
+    "corrected_size": 1256,
+    "validation": "The pinned static recompiler translates the corrected range successfully. Original instructions were retained; only unreachable trailing bytes were excluded."
+  }
+]

@@ -1032,7 +1032,8 @@
     "start": "0x8002d590",
     "old": 1264,
     "new": 1256,
-    "removed_hex": "726f7020706f696e"
+    "removed_hex": "726f7020706f696e",
+    "validation": "Translation succeeds at the corrected 0x4E8 size; retired the earlier INVALID exclusion caused by the following eight bytes of data."
   },
   {
     "name": "func_8002DA80",

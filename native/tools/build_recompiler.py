@@ -42,7 +42,7 @@ def main():
     if not (build / 'CMakeCache.txt').exists() and shutil.which('ninja'):
         configure += ['-G', 'Ninja']
     subprocess.run(configure, check=True)
-    subprocess.run([cmake, '--build', str(build), '--target', 'N64RecompCLI', '--config', 'Release', '-j', str(options.jobs)], check=True)
+    subprocess.run([cmake, '--build', str(build), '--target', 'N64RecompCLI', 'RSPRecomp', '--config', 'Release', '-j', str(options.jobs)], check=True)
     print(f'Static recompiler built from {pin["revision"]}: {build}')
 
 

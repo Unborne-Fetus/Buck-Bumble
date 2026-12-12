@@ -1,16 +1,4 @@
 {
-  "T_800118BC": {
-    "address": "0x800118bc",
-    "diagnostic": "Unhandled branch in T_800118BC at 0x800118C0 to 0x84001064\nError in recompiling T_800118BC, clearing output file\nError recompiling T_800118BC"
-  },
-  "T_80012B6C": {
-    "address": "0x80012b6c",
-    "diagnostic": "Unhandled instruction: lwc2\nError in recompiling T_80012B6C, clearing output file\nError recompiling T_80012B6C"
-  },
-  "func_800189AC": {
-    "address": "0x800189ac",
-    "diagnostic": "Negative offset for sw to stack: -16\nFailed to analyze func_800189AC\nError recompiling func_800189AC"
-  },
   "func_80019964": {
     "address": "0x80019964",
     "diagnostic": "[Warn] Function func_80019964 is branching outside of the function (to 0x80019934)\nUnhandled branch in func_80019964 at 0x80019A44 to 0x8001991C\nError in recompiling func_80019964, clearing output file\nError recompiling func_80019964"
@@ -38,9 +26,5 @@
   "func_8002AB30": {
     "address": "0x8002ab30",
     "diagnostic": "Unhandled cop0 register in mfc0: 10\nError in recompiling func_8002AB30, clearing output file\nError recompiling func_8002AB30"
-  },
-  "func_8002D590": {
-    "address": "0x8002d590",
-    "diagnostic": "Unhandled instruction: INVALID\nError in recompiling func_8002D590, clearing output file\nError recompiling func_8002D590"
   }
 }

@@ -81,7 +81,7 @@ RECOMP_FUNC void func_800BA934(uint8_t* rdram, recomp_context* ctx) {
     // 0x800BA9B8: jal         0x8001CD6C
     // 0x800BA9BC: addu        $a2, $s3, $zero
     ctx->r6 = ADD32(ctx->r19, 0);
-    func_8001CD6C(rdram, ctx);
+    osMotorInit_recomp(rdram, ctx);
         goto after_1;
     // 0x800BA9BC: addu        $a2, $s3, $zero
     ctx->r6 = ADD32(ctx->r19, 0);
@@ -444,7 +444,7 @@ L_800BAB84:
     // 0x800BABE8: jal         0x8001CD6C
     // 0x800BABEC: addu        $a2, $s3, $zero
     ctx->r6 = ADD32(ctx->r19, 0);
-    func_8001CD6C(rdram, ctx);
+    osMotorInit_recomp(rdram, ctx);
         goto after_5;
     // 0x800BABEC: addu        $a2, $s3, $zero
     ctx->r6 = ADD32(ctx->r19, 0);
@@ -526,7 +526,7 @@ L_800BAC44:
     // 0x800BAC60: jal         0x8001CA50
     // 0x800BAC64: addu        $a0, $a0, $v0
     ctx->r4 = ADD32(ctx->r4, ctx->r2);
-    func_8001CA50(rdram, ctx);
+    osMotorStart_recomp(rdram, ctx);
         goto after_6;
     // 0x800BAC64: addu        $a0, $a0, $v0
     ctx->r4 = ADD32(ctx->r4, ctx->r2);
@@ -573,7 +573,7 @@ L_800BAC88:
     // 0x800BACA8: jal         0x8001C8B0
     // 0x800BACAC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
-    func_8001C8B0(rdram, ctx);
+    osMotorStop_recomp(rdram, ctx);
         goto after_7;
     // 0x800BACAC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
@@ -589,7 +589,7 @@ L_800BAC88:
     // 0x800BACB8: jal         0x8001C8B0
     // 0x800BACBC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
-    func_8001C8B0(rdram, ctx);
+    osMotorStop_recomp(rdram, ctx);
         goto after_8;
     // 0x800BACBC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
@@ -605,7 +605,7 @@ L_800BAC88:
     // 0x800BACC8: jal         0x8001C8B0
     // 0x800BACCC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
-    func_8001C8B0(rdram, ctx);
+    osMotorStop_recomp(rdram, ctx);
         goto after_9;
     // 0x800BACCC: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);

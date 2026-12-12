@@ -1,10 +1,23 @@
 {
   "func_8004E300": {
     "purpose": "Read audio bank offset tables from the loaded cartridge file rather than an N64 cartridge memory window.",
-    "sites": ["0x8004E744", "0x8004E764", "0x8004E784", "0x8004E7E8"],
+    "sites": [
+      "0x8004E744",
+      "0x8004E764",
+      "0x8004E784",
+      "0x8004E7E8"
+    ],
     "table_base": "0xB0222BA0",
     "native_reader": "buck_cartridge_u32",
     "retained_behavior": "Big-endian 32-bit words, original offset arithmetic and original audio-bank relocation calls.",
     "regeneration": "The static recompiler emits the original memory accesses into staging. Preserve these reviewed native edits when adopting regenerated code."
+  },
+  "func_8005189C": {
+    "purpose": "Read queued native audio length through the host SDK instead of the AI MMIO register.",
+    "sites": [
+      "0x800518D8"
+    ],
+    "native_reader": "osAiGetLength_recomp",
+    "retained_behavior": "Original sample-count calculation and audio scheduling branches."
   }
 }

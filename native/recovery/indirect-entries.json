@@ -1,0 +1,140 @@
+[
+  {
+    "address": "0x80013d50",
+    "parent": null,
+    "first_words": "3c 02 80 03 8c 42 e2 a4 27 bd ff c0",
+    "references": [
+      {
+        "site": "0x80013d34",
+        "kind": "address construction"
+      },
+      {
+        "site": "0x800160d4",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x304",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x80018270",
+    "parent": null,
+    "first_words": "27 bd ff c0 8f a8 00 50 af bf 00 3c",
+    "references": [
+      {
+        "site": "0x80017b50",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x108",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x80018a5c",
+    "parent": null,
+    "first_words": "27 bd ff 58 8f ae 00 b8 af bf 00 54",
+    "references": [
+      {
+        "site": "0x80017cd4",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x548",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x8001bf2c",
+    "parent": null,
+    "first_words": "27 bd ff 50 af b7 00 44 af a7 00 bc",
+    "references": [
+      {
+        "site": "0x80017c34",
+        "kind": "address construction"
+      },
+      {
+        "site": "0x8001b8d8",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x4a4",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x8001c730",
+    "parent": null,
+    "first_words": "27 bd ff b8 8f a8 00 58 af bf 00 44",
+    "references": [
+      {
+        "site": "0x80017afc",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x120",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x8002354c",
+    "parent": "func_80023460",
+    "first_words": "27 bd ff b0 af bf 00 1c af a5 00 54",
+    "references": [
+      {
+        "site": "0x80017ba4",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x214",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x80023e58",
+    "parent": null,
+    "first_words": "24 a3 ff fe 27 bd ff e8 30 6e 00 07",
+    "references": [
+      {
+        "site": "0x80017e6c",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x25c",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x800240cc",
+    "parent": null,
+    "first_words": "27 bd ff 58 af b3 00 2c 00 80 98 25",
+    "references": [
+      {
+        "site": "0x80017e68",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x344",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x80027784",
+    "parent": null,
+    "first_words": "27 bd ff e0 af bf 00 1c af a4 00 20",
+    "references": [
+      {
+        "site": "0x80017ab4",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x8c",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  },
+  {
+    "address": "0x80028d90",
+    "parent": null,
+    "first_words": "27 bd ff e8 af bf 00 14 0c 00 a5 f0",
+    "references": [
+      {
+        "site": "0x80028dd0",
+        "kind": "address construction"
+      }
+    ],
+    "size": "0x24",
+    "validation": "Separate function prologue and return boundary; address construction or call-table reference identifies an indirect entry."
+  }
+]

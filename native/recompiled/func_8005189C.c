@@ -43,7 +43,7 @@ RECOMP_FUNC void func_8005189C(uint8_t* rdram, recomp_context* ctx) {
     // 0x800518D4: ori         $v0, $v0, 0x4
     ctx->r2 = ctx->r2 | 0X4;
     // 0x800518D8: lw          $v0, 0x0($v0)
-    ctx->r2 = MEM_W(ctx->r2, 0X0);
+    osAiGetLength_recomp(rdram, ctx); /* Native replacement for the direct AI length-register read. */
     // 0x800518DC: beq         $s0, $zero, L_800518F4
     if (ctx->r16 == 0) {
         // 0x800518E0: srl         $s1, $v0, 2

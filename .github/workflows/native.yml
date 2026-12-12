@@ -36,6 +36,41 @@ jobs:
             build/native/Release/buck_native_probe.exe
             build/native/buck_native_probe
           if-no-files-found: error
+  player:
+    name: Experimental Windows player
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/cache@v4
+        with:
+          path: build/player/_deps
+          key: native-player-deps-${{ runner.os }}-${{ hashFiles('native/toolchain.lock.json') }}
+      - name: Configure native player with Clang
+        run: cmake -S . -B build/player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - name: Build game, renderer and compiled audio DSP
+        run: cmake --build build/player --target buck_bumble buck_native_tests --parallel 3
+      - name: Verify reconstructed routines
+        run: ctest --test-dir build/player --output-on-failure
+      - name: Verify executable and runtime DLLs load
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          executable = Path('build/player/buck_bumble.exe').resolve()
+          result = subprocess.run([str(executable)], capture_output=True, text=True)
+          assert result.returncode == 1 and 'Usage:' in result.stderr, result
+      - name: Package experimental native player
+        run: python native/tools/package_player.py --build build/player --output build/Buck-Bumble-Native-Experimental
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Buck-Bumble-Native-Experimental-Windows
+          path: build/Buck-Bumble-Native-Experimental/
+          if-no-files-found: error
   pages:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -888,7 +888,7 @@ L_800523A8:
     // 0x800523D0: jal         0x80016FC0
     // 0x800523D4: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
-    func_80016FC0(rdram, ctx);
+    osContStartQuery_recomp(rdram, ctx);
         goto after_3;
     // 0x800523D4: addu        $a0, $s0, $zero
     ctx->r4 = ADD32(ctx->r16, 0);
@@ -945,7 +945,7 @@ L_80052400:
     // 0x80052428: jal         0x80017044
     // 0x8005242C: addiu       $a0, $a0, -0x37AC
     ctx->r4 = ADD32(ctx->r4, -0X37AC);
-    func_80017044(rdram, ctx);
+    osContGetQuery_recomp(rdram, ctx);
         goto after_5;
     // 0x8005242C: addiu       $a0, $a0, -0x37AC
     ctx->r4 = ADD32(ctx->r4, -0X37AC);

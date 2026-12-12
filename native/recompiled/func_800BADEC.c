@@ -57,7 +57,7 @@ RECOMP_FUNC void func_800BADEC(uint8_t* rdram, recomp_context* ctx) {
     // 0x800BAE48: jal         0x8001CD6C
     // 0x800BAE4C: addu        $a2, $s2, $zero
     ctx->r6 = ADD32(ctx->r18, 0);
-    func_8001CD6C(rdram, ctx);
+    osMotorInit_recomp(rdram, ctx);
         goto after_1;
     // 0x800BAE4C: addu        $a2, $s2, $zero
     ctx->r6 = ADD32(ctx->r18, 0);

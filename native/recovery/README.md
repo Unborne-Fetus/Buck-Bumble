@@ -1,8 +1,8 @@
 # USA function recovery
 
-The reviewed manifest maps the two ROM load segments to 1,910 function
-candidates. 1,858 translate to C, 41 names resolve to native libultra services,
-and 11 platform/debug/data candidates remain untranslated. These counts are
+The reviewed manifest maps the two ROM load segments to 1,918 function
+candidates. 1,865 translate to C, 46 names resolve to native libultra services,
+and 7 platform/debug/data candidates remain untranslated. These counts are
 translation coverage, not proof that every boundary or game path is correct.
 All 1,580 candidates in the main game-code range translate.
 
@@ -34,6 +34,17 @@ as `buck_scheduler_thread`. Other suffixes still require classification. The ori
 recorded in `unreachable-suffixes.json`. The eight-byte islands at `0x800512D8` and `0x80052558` are data, not
 functions. Their bytes and evidence are recorded in `data-islands.json`.
 
+`reclassified-rsp.json` separates the bootstrap, graphics and audio coprocessor
+programs from that initial CPU scan window. The audio DSP now has its own
+native C++ translation in `native/rsp/`; the GPU program identifies the display
+list format consumed by the host renderer.
+
+`indirect-entries.json` records ten additional audio/formatting callback entries
+recovered from address construction and pointer references. These include the
+observed callback at `0x80013D50`. `retired-failures.json` preserves two earlier
+failures that disappeared when their corrected function boundaries were
+rechecked with the pinned tool.
+
 `host-symbols.json` records the current libultra API identifications. Names are
 based on argument layouts, thread/queue structures, hardware accesses and call
 sites. They still need validation on the complete game path; a named import
@@ -42,6 +53,12 @@ alone is not evidence that native boot or gameplay works.
 The four VI bindings added after the first boot trace identify current/next
 framebuffer reads through the two VI contexts, paired feature-bit updates, and
 the next context's buffer/state update in `osViSwapBuffer`.
+
+The rumble API identifications are supported by the `0xFE`/`0x80` accessory
+bank probe in `osMotorInit`, then command buffers targeting block `0x600`.
+`osMotorStart` sends the buffer filled with ones; `osMotorStop` sends the
+buffer filled with zeros. This replaces serial-register access with the host
+controller's rumble API, respecting the reported accessory type.
 
 `native-edits.json` records the four cartridge-table loads in audio
 initialization that use an explicit native asset reader. Other operations in

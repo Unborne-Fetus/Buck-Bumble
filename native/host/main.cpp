@@ -12,6 +12,10 @@
 #include <librecomp/game.hpp>
 #include <librecomp/overlays.hpp>
 #include "funcs.h"
+#include "audio_rsp.hpp"
+#ifdef BUCK_RENDER_PLAYER
+#include "player.hpp"
+#endif
 #include "recomp_overlays.inl"
 
 static std::atomic_uint display_lists{0};
@@ -29,6 +33,10 @@ static void native_bootstrap(uint8_t* rdram, recomp_context* context) {
 /* This is a boot validation target, not a renderer or a playable release. */
 class ProbeRenderer final : public ultramodern::renderer::RendererContext {
 public:
+    ProbeRenderer() {
+        setup_result = ultramodern::renderer::SetupResult::Success;
+        chosen_api = ultramodern::renderer::GraphicsApi::Auto;
+    }
     bool valid() override { return true; }
     bool update_config(const ultramodern::renderer::GraphicsConfig&, const ultramodern::renderer::GraphicsConfig&) override { return true; }
     void enable_instant_present() override {}
@@ -36,7 +44,6 @@ public:
         display_lists++;
         std::fprintf(stderr, "NATIVE DISPLAY LIST: data=%08x size=%u ucode=%08x\n", (uint32_t)task->t.data_ptr, task->t.data_size, (uint32_t)task->t.ucode);
         std::fflush(stderr);
-        std::quick_exit(0);
     }
     void send_dummy_workload(uint32_t) override {}
     void update_screen() override {}
@@ -69,7 +76,7 @@ int main(int argc, char** argv) {
 #endif
         std::quick_exit(134);
     });
-    if (argc != 2) { std::fprintf(stderr, "Usage: buck_native_probe <Buck Bumble USA.z64>\n"); return 1; }
+    if (argc != 2) { std::fprintf(stderr, "Usage: %s <Buck Bumble USA.z64>\n", argv[0]); return 1; }
     auto profile = std::filesystem::current_path() / ".cache" / "native-probe";
     std::filesystem::create_directories(profile);
     recomp::register_config_path(profile);
@@ -107,14 +114,15 @@ int main(int argc, char** argv) {
     config.gfx_callbacks.update_gfx = [](void*) {
         static bool launched = false;
         if (!launched) { launched = true; recomp::start_game(u8"buck-bumble-usa", ""); }
+        if (display_lists.load() && buck_audio_tasks_completed()) {
+            std::fprintf(stderr, "Native boot reached graphics submission and completed %u compiled audio DSP task(s).\n", buck_audio_tasks_completed());
+            std::quick_exit(0);
+        }
         if (std::chrono::steady_clock::now() - started > std::chrono::seconds(8)) {
-            std::fprintf(stderr, "Native boot did not submit a display list (count=%u).\n", display_lists.load()); std::quick_exit(2);
+            std::fprintf(stderr, "Native boot validation timed out: display lists=%u, completed audio tasks=%u.\n", display_lists.load(), buck_audio_tasks_completed()); std::quick_exit(2);
         }
     };
-    config.rsp_callbacks.get_rsp_microcode = [](const OSTask* task) -> RspUcodeFunc* {
-        std::fprintf(stderr, "Native RSP handler not implemented: type=%u ucode=%08x\n", task->t.type, (uint32_t)task->t.ucode);
-        return nullptr;
-    };
+    config.rsp_callbacks.get_rsp_microcode = buck_rsp_program;
     config.input_callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) { *buttons = 0; *x = *y = 0; return port == 0; };
     config.input_callbacks.get_connected_device_info = [](int port) { return ultramodern::input::connected_device_info_t{port == 0 ? ultramodern::input::Device::Controller : ultramodern::input::Device::None, ultramodern::input::Pak::None}; };
     config.error_handling_callbacks.message_box = [](const char* message) { std::fprintf(stderr, "Native host: %s\n", message); };
@@ -124,5 +132,8 @@ int main(int argc, char** argv) {
     };
     std::puts("Starting statically compiled Buck Bumble game code; CPU emulation is absent.");
     std::fflush(stdout);
+#ifdef BUCK_RENDER_PLAYER
+    buck_configure_player(config);
+#endif
     recomp::start(config);
 }

@@ -1,0 +1,32 @@
+{
+  "reason": "RSP programs were misread by the initial CPU scan. Game task construction at 0x800519CC and 0x800543F0 identifies the boot, graphics and audio microcode addresses.",
+  "former_cpu_candidates": {
+    "T_800118BC": {
+      "address": "0x800118bc",
+      "diagnostic": "Unhandled branch in T_800118BC at 0x800118C0 to 0x84001064\nError in recompiling T_800118BC, clearing output file\nError recompiling T_800118BC"
+    },
+    "T_80012B6C": {
+      "address": "0x80012b6c",
+      "diagnostic": "Unhandled instruction: lwc2\nError in recompiling T_80012B6C, clearing output file\nError recompiling T_80012B6C"
+    }
+  },
+  "rsp_boot": {
+    "rom": "0x24c0",
+    "size": "0xd0",
+    "sp_address": "0x1000"
+  },
+  "graphics": {
+    "rom": "0x2590",
+    "size": "0x1390",
+    "sp_address": "0x1080"
+  },
+  "audio": {
+    "rom": "0x3920",
+    "size": "0xc60",
+    "sp_address": "0x1080"
+  },
+  "audio_data": {
+    "rom": "0x1ebd0",
+    "size": "0x2b0"
+  }
+}
