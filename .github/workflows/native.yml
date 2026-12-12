@@ -38,7 +38,9 @@ jobs:
           if-no-files-found: error
   player:
     name: Experimental Windows player
-    runs-on: windows-latest
+    # Keep Clang and the Visual Studio STL on a compatible toolchain image.
+    # windows-latest currently selects a newer STL than its bundled Clang supports.
+    runs-on: windows-2022
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
