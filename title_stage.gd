@@ -1,6 +1,6 @@
 extends Node3D
 ## The title is a live 3D diorama. The cutscene remains the original 2D capture.
-const HERO := preload("res://assets/title/buck_next.glb")
+const HERO := preload("res://assets/title/buck_reference.glb")
 const PERFORMANCE := preload("res://title_performance.gd")
 const AIR := preload("res://assets/title/hive_air.gdshader")
 const CAMERA_HEIGHT := 6.5
@@ -47,10 +47,10 @@ func _ready() -> void:
 	hero_mount = Node3D.new()
 	add_child(hero_mount)
 	hero_model = HERO.instantiate()
-	hero_model.scale = Vector3.ONE * .84
+	hero_model.scale = Vector3.ONE * .73
 	hero_mount.add_child(hero_model)
-	near_wing = hero_model.find_child("WingL", true, false) as Node3D
-	far_wing = hero_model.find_child("WingR", true, false) as Node3D
+	near_wing = hero_model.find_child("Wing L", true, false) as Node3D
+	far_wing = hero_model.find_child("Wing R", true, false) as Node3D
 	performer.bind(hero_model,hero_mount)
 	_make_platform()
 	_make_light(Vector3(-32,-28,-8),Color("#fff3d7"),1.04)
