@@ -1,7 +1,7 @@
 # USA function recovery
 
 The reviewed manifest maps the two ROM load segments to 1,910 function
-candidates. 1,862 translate to C, 37 names resolve to native libultra services,
+candidates. 1,858 translate to C, 41 names resolve to native libultra services,
 and 11 platform/debug/data candidates remain untranslated. These counts are
 translation coverage, not proof that every boundary or game path is correct.
 All 1,580 candidates in the main game-code range translate.
@@ -38,6 +38,16 @@ functions. Their bytes and evidence are recorded in `data-islands.json`.
 based on argument layouts, thread/queue structures, hardware accesses and call
 sites. They still need validation on the complete game path; a named import
 alone is not evidence that native boot or gameplay works.
+
+The four VI bindings added after the first boot trace identify current/next
+framebuffer reads through the two VI contexts, paired feature-bit updates, and
+the next context's buffer/state update in `osViSwapBuffer`.
+
+`native-edits.json` records the four cartridge-table loads in audio
+initialization that use an explicit native asset reader. Other operations in
+that function retain the literal translation. Regeneration writes the original
+accesses into staging, so these reviewed edits must be preserved when adopting
+new output.
 
 `unsupported.json` retains each translation failure rather than patching the
 instruction to a NOP. The native host reports these targets and exits if one

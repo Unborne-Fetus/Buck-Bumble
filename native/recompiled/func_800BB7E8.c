@@ -256,7 +256,7 @@ L_800BB910:
     // 0x800BB930: jal         0x8002AE90
     // 0x800BB934: lui         $a0, 0x8030
     ctx->r4 = S32(0X8030 << 16);
-    func_8002AE90(rdram, ctx);
+    osViSwapBuffer_recomp(rdram, ctx);
         goto after_11;
     // 0x800BB934: lui         $a0, 0x8030
     ctx->r4 = S32(0X8030 << 16);

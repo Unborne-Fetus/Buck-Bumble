@@ -1,5 +1,9 @@
 #include "recomp.h"
 #include "funcs.h"
+#include "cartridge.h"
+
+/* Native asset reads at four recovered cartridge-table access sites.
+ * The rest of this function retains the literal translation for now. */
 
 RECOMP_FUNC void func_8004E300(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -680,7 +684,7 @@ L_8004E690:
     // 0x8004E740: lw          $v0, 0x80($s6)
     ctx->r2 = MEM_W(ctx->r22, 0X80);
     // 0x8004E744: lw          $a1, 0x2C20($v1)
-    ctx->r5 = MEM_W(ctx->r3, 0X2C20);
+    ctx->r5 = (int32_t)buck_cartridge_u32((uint32_t)ctx->r3 + 0x2c20u);
     // 0x8004E748: addu        $a0, $s6, $v0
     ctx->r4 = ADD32(ctx->r22, ctx->r2);
     // 0x8004E74C: addu        $a1, $a1, $s4
@@ -700,7 +704,7 @@ L_8004E690:
     // 0x8004E760: lw          $v0, 0x84($s6)
     ctx->r2 = MEM_W(ctx->r22, 0X84);
     // 0x8004E764: lw          $a1, 0x84($s4)
-    ctx->r5 = MEM_W(ctx->r20, 0X84);
+    ctx->r5 = (int32_t)buck_cartridge_u32((uint32_t)ctx->r20 + 0x84u);
     // 0x8004E768: addu        $a0, $s6, $v0
     ctx->r4 = ADD32(ctx->r22, ctx->r2);
     // 0x8004E76C: addu        $a1, $a1, $s4
@@ -721,7 +725,7 @@ L_8004E690:
     ctx->r17 = ADD32(ctx->r2, 0X8B0);
 L_8004E784:
     // 0x8004E784: lw          $a1, 0x0($s3)
-    ctx->r5 = MEM_W(ctx->r19, 0X0);
+    ctx->r5 = (int32_t)buck_cartridge_u32((uint32_t)ctx->r19);
     // 0x8004E788: addiu       $s3, $s3, 0x4
     ctx->r19 = ADD32(ctx->r19, 0X4);
     // 0x8004E78C: lw          $v0, 0x0($s2)
@@ -780,7 +784,7 @@ L_8004E7E0:
     // 0x8004E7E4: addiu       $s3, $s3, 0x4
     ctx->r19 = ADD32(ctx->r19, 0X4);
     // 0x8004E7E8: lw          $a1, 0x0($s2)
-    ctx->r5 = MEM_W(ctx->r18, 0X0);
+    ctx->r5 = (int32_t)buck_cartridge_u32((uint32_t)ctx->r18);
     // 0x8004E7EC: addiu       $s2, $s2, 0x4
     ctx->r18 = ADD32(ctx->r18, 0X4);
     // 0x8004E7F0: addu        $v0, $s6, $s1

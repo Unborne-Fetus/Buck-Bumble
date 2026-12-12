@@ -19,7 +19,7 @@ RECOMP_FUNC void func_800278B0(uint8_t* rdram, recomp_context* ctx) {
     // 0x800278C0: jal         0x8002A6C0
     // 0x800278C4: nop
 
-    func_8002A6C0(rdram, ctx);
+    osViGetCurrentFramebuffer_recomp(rdram, ctx);
         goto after_0;
     // 0x800278C4: nop
 
@@ -27,7 +27,7 @@ RECOMP_FUNC void func_800278B0(uint8_t* rdram, recomp_context* ctx) {
     // 0x800278C8: jal         0x8002A700
     // 0x800278CC: sw          $v0, 0x18($sp)
     MEM_W(0X18, ctx->r29) = ctx->r2;
-    func_8002A700(rdram, ctx);
+    osViGetNextFramebuffer_recomp(rdram, ctx);
         goto after_1;
     // 0x800278CC: sw          $v0, 0x18($sp)
     MEM_W(0X18, ctx->r29) = ctx->r2;

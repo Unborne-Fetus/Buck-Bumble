@@ -24,18 +24,19 @@ boundaries or gameplay paths match the original hardware.
 The headless host validates the uploaded USA revision and starts the original
 game's compiled boot code. Native threads 1 (idle), 6 (loader) and 4 (scheduler)
 and 3 (audio) are created. The original loader copies the fixed game bank and asset data from
-the cartridge. SDK calls for queues, threads, DMA, controllers, AI and SP tasks
-are bound to host implementations.
+the cartridge. SDK calls for queues, threads, DMA, controllers, AI, SP tasks and VI buffer
+updates are bound to host implementations.
 
 The hardware entry's terminal BREAK is omitted after the native thread handoff;
 its original translation remains available. The fixed game bank is registered
 at its linked address for constructor and virtual-function lookup. Neither
 change substitutes game behavior with fabricated results.
 
-The current trace stops in audio initialization at `0x8004E744`: the original
-code directly reads a cartridge table through `0xB0222C20`. That table needs an
-explicit native asset reader before boot can continue. No rendered frame has
-been verified.
+Four direct cartridge-table reads in audio initialization now use the native
+asset reader, preserving original big-endian values and bank relocation. The
+trace passes audio initialization and enters game startup, then stops at a
+serial-interface register access while probing the rumble accessory. No
+rendered frame has been verified.
 
 Run the current trace with:
 

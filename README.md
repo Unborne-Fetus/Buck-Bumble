@@ -18,8 +18,8 @@ deployments. There is no emulation fallback.
 ## Current source
 
 - 1,910 reviewed function candidates with ROM/RAM addresses and sizes.
-- 1,862 translated C implementations, including every current candidate in the
-  main game-code range; 37 SDK symbols map to native platform services.
+- 1,858 translated C implementations, including every current candidate in the
+  main game-code range; 41 SDK symbols map to native platform services.
 - 11 untranslated platform/debug/data candidates, retained with diagnostics.
   The host exits if an unresolved target is called rather than fabricating a
   result.

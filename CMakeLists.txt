@@ -12,7 +12,7 @@ list(REMOVE_ITEM BUCK_TRANSLATED
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F20.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F80.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8004C5D0.c")
-add_library(buck_game STATIC ${BUCK_TRANSLATED} native/src/recovered.c)
+add_library(buck_game STATIC ${BUCK_TRANSLATED} native/src/recovered.c native/src/asset_reader.c)
 target_include_directories(buck_game PUBLIC native/third_party native/include native/recompiled)
 if(MSVC)
   target_compile_options(buck_game PRIVATE /fp:strict /Gy)
@@ -56,8 +56,15 @@ if(BUCK_BUILD_HOST)
   else()
     add_subdirectory("${BUCK_RUNTIME_SOURCE_DIR}" runtime EXCLUDE_FROM_ALL)
   endif()
+  # The pinned runtime supplies this GCC warning flag unconditionally.
+  # MSVC treats /Wno-unused-parameter as an invalid numeric warning level.
+  if(MSVC)
+    get_target_property(BUCK_RUNTIME_OPTIONS ultramodern COMPILE_OPTIONS)
+    list(REMOVE_ITEM BUCK_RUNTIME_OPTIONS "-Wno-unused-parameter")
+    set_property(TARGET ultramodern PROPERTY COMPILE_OPTIONS "${BUCK_RUNTIME_OPTIONS}")
+  endif()
   find_package(Threads REQUIRED)
-  add_executable(buck_native_probe native/host/main.cpp native/host/untranslated.cpp)
+  add_executable(buck_native_probe native/host/main.cpp native/host/cartridge.cpp native/host/untranslated.cpp)
   target_link_libraries(buck_native_probe PRIVATE buck_game librecomp ultramodern Threads::Threads)
   target_include_directories(buck_native_probe PRIVATE native/recompiled native/include native/third_party)
   if(UNIX AND NOT APPLE)

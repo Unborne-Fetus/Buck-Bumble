@@ -130,7 +130,7 @@ L_80027C44:
     // 0x80027C44: jal         0x8002AE90
     // 0x80027C48: lw          $a0, 0xC($s0)
     ctx->r4 = MEM_W(ctx->r16, 0XC);
-    func_8002AE90(rdram, ctx);
+    osViSwapBuffer_recomp(rdram, ctx);
         goto after_3;
     // 0x80027C48: lw          $a0, 0xC($s0)
     ctx->r4 = MEM_W(ctx->r16, 0XC);

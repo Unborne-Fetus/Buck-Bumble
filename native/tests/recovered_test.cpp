@@ -6,6 +6,7 @@
 #include "recomp.h"
 #include "funcs.h"
 #include "recovered.h"
+#include "cartridge.h"
 
 extern "C" void buck_reference_heap_init(uint8_t*, recomp_context*);
 extern "C" void buck_reference_heap_alloc(uint8_t*, recomp_context*);
@@ -27,6 +28,14 @@ static recomp_context context() {
 }
 
 int main() {
+    const uint8_t asset[] = {0x80, 0x37, 0x12, 0x40, 0xfe, 0xdc, 0xba, 0x98};
+    uint32_t word = 0;
+    check(buck_asset_read_u32(asset, sizeof(asset), 0, &word) && word == 0x80371240u, "cartridge byte order differs");
+    check(buck_asset_read_u32(asset, sizeof(asset), 4, &word) && word == 0xfedcba98u, "last cartridge word differs");
+    check(!buck_asset_read_u32(asset, sizeof(asset), 5, &word) && word == 0xfedcba98u, "truncated cartridge read changed output");
+    check(!buck_asset_read_u32(asset, sizeof(asset), SIZE_MAX, &word), "overflowing cartridge offset accepted");
+    check(!buck_asset_read_u32(nullptr, 0, 0, &word), "missing cartridge accepted");
+
     std::vector<uint8_t> reference(0x800000), recovered(0x800000);
     for (unsigned iteration = 0; iteration < 4096; iteration++) {
         uint8_t* rdram = reference.data();

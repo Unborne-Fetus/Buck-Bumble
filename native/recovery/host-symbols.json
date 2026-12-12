@@ -30,10 +30,14 @@
   "0x80029510": "osSpTaskYielded",
   "0x800295B0": "osStartThread",
   "0x8002A510": "osViBlack",
+  "0x8002A6C0": "osViGetCurrentFramebuffer",
+  "0x8002A700": "osViGetNextFramebuffer",
   "0x8002A740": "osCreateViManager",
   "0x8002AAB0": "osVirtualToPhysical",
   "0x8002ABF0": "osViSetEvent",
   "0x8002AC60": "osViSetMode",
+  "0x8002ACD0": "osViSetSpecialFeatures",
+  "0x8002AE90": "osViSwapBuffer",
   "0x8002B240": "osWritebackDCache",
   "0x8002B2C0": "osWritebackDCacheAll"
 }

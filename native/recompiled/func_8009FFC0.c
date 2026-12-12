@@ -95,7 +95,7 @@ RECOMP_FUNC void func_8009FFC0(uint8_t* rdram, recomp_context* ctx) {
     // 0x800A0060: jal         0x8002ACD0
     // 0x800A0064: addiu       $a0, $zero, 0x40
     ctx->r4 = ADD32(0, 0X40);
-    func_8002ACD0(rdram, ctx);
+    osViSetSpecialFeatures_recomp(rdram, ctx);
         goto after_2;
     // 0x800A0064: addiu       $a0, $zero, 0x40
     ctx->r4 = ADD32(0, 0X40);
