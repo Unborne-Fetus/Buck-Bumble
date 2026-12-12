@@ -1,0 +1,41 @@
+{
+  "revision": "Buck Bumble (USA), revision 0",
+  "size": 12582912,
+  "sha256": "d21e3d1c2ec4d7f025cfaa119553be9a5fa87a9fd6625ef1ef44dc1d4b0aa54b",
+  "entry_point": "0x80010400",
+  "cic": "6102",
+  "boot_crc32": "0x90bb6cb5",
+  "segments": [
+    {
+      "name": "boot",
+      "rom_start": "0x1000",
+      "rom_end": "0x205b0",
+      "ram_start": "0x80010400",
+      "bss_end": "0x80043970",
+      "evidence": "Header entry; entry clears 0x8002f9b0..0x80043970. Mixed code, data and RSP microcode."
+    },
+    {
+      "name": "game",
+      "rom_start": "0x205b0",
+      "rom_end": "0xdd400",
+      "ram_start": "0x80043970",
+      "bss_end": "0x80107e80",
+      "evidence": "DMA call at 0x800112c8 reads 0xb00205b0..0xb00dd400 into 0x80043970; following loop clears 0x801007c0..0x80107e80."
+    }
+  ],
+  "symbols": [
+    { "name": "boot_entry", "address": "0x80010400", "status": "observed" },
+    { "name": "boot_main", "address": "0x80011070", "status": "observed entry call" },
+    { "name": "idle_thread_entry", "address": "0x800110dc", "status": "inferred from thread creation" },
+    { "name": "game_update_thread_entry", "address": "0x80011168", "status": "inferred from thread creation" },
+    { "name": "game_loader_thread_entry", "address": "0x80011258", "status": "inferred from thread creation" },
+    { "name": "dma_read_blocking", "address": "0x80011530", "status": "inferred from DMA arguments and message wait" },
+    { "name": "game_initialize", "address": "0x8001166c", "status": "inferred from loader call sequence" },
+    { "name": "osCreateMesgQueue_candidate", "address": "0x80017920", "status": "signature candidate" },
+    { "name": "osCreateThread_candidate", "address": "0x80017950", "status": "signature candidate" },
+    { "name": "osInvalDCache_candidate", "address": "0x8001a5c0", "status": "signature candidate" },
+    { "name": "osPiStartDma_candidate", "address": "0x80021d10", "status": "signature candidate" },
+    { "name": "osRecvMesg_candidate", "address": "0x80023320", "status": "signature candidate" },
+    { "name": "osStartThread_candidate", "address": "0x800295b0", "status": "signature candidate" }
+  ]
+}

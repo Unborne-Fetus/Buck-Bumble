@@ -1,5 +1,18 @@
 .godot/
 dist/
+node_modules/
+.cache/
+release/
+test-results/
+playwright-report/
+*.z64
+*.n64
+*.v64
+*.srm
+*.state
+__pycache__/
+.venv/
+reverse-engineering/generated/
 
 assets/opening.ogv
 assets/opening.part.ogv

@@ -1,110 +1,50 @@
-name: Build and publish Web demo
-concurrency:
-  group: buck-web-${{ github.ref }}
-  cancel-in-progress: true
+name: Build and publish playable Web game
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
+concurrency:
+  group: buck-web-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  export:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      GODOT_TAG: 4.7.2-stable
-      GODOT_TEMPLATES: 4.7.2.stable
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Restore Godot editor and web template
-        id: godot-cache
-        uses: actions/cache@v4
+      - uses: actions/setup-node@v4
         with:
-          path: |
-            ~/.cache/buck-godot
-            ~/.local/share/godot/export_templates/4.7.2.stable
-          key: buck-godot-${{ runner.os }}-4.7.2-web
-      - name: Install matching Godot editor and templates
-        if: steps.godot-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_TAG"
-          mkdir -p "$HOME/.cache/buck-godot" "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
-          curl -fsSL --retry 3 "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip" -o "$RUNNER_TEMP/editor.zip"
-          unzip -qo "$RUNNER_TEMP/editor.zip" -d "$HOME/.cache/buck-godot"
-          mv "$HOME/.cache/buck-godot/Godot_v${GODOT_TAG}_linux.x86_64" "$HOME/.cache/buck-godot/godot"
-          curl -fsSL --retry 3 "$base/Godot_v${GODOT_TAG}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
-          unzip -jo "$RUNNER_TEMP/templates.tpz" templates/version.txt templates/web_nothreads_release.zip -d "$HOME/.local/share/godot/export_templates/$GODOT_TEMPLATES"
-      - name: Put the cached editor on PATH
-        run: echo "$HOME/.cache/buck-godot" >> "$GITHUB_PATH"
-      - name: Restore prepared N64 footage and music
-        uses: actions/cache@v4
-        id: media-cache
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - uses: actions/cache@v4
         with:
-          path: |
-            assets/opening.ogv
-            assets/title_theme.ogg
-          key: buck-n64-media-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_opening.sh') }}
-      - name: Restore prepared attract reels
-        uses: actions/cache@v4
-        id: attract-cache
-        with:
-          path: |
-            assets/attract-archway.ogv
-            assets/attract-garden.ogv
-          key: buck-attract-media-v1-${{ runner.os }}-${{ hashFiles('tools/prepare_attract.sh') }}
-      - name: Prepare missing media in parallel
-        if: steps.media-cache.outputs.cache-hit != 'true' || steps.attract-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          tasks=()
-          if [[ "${{ steps.media-cache.outputs.cache-hit }}" != true ]]; then
-            bash tools/prepare_opening.sh & tasks+=($!)
-          fi
-          if [[ "${{ steps.attract-cache.outputs.cache-hit }}" != true ]]; then
-            bash tools/prepare_attract.sh & tasks+=($!)
-          fi
-          failed=0
-          for pid in "${tasks[@]}"; do wait "$pid" || failed=1; done
-          test "$failed" = 0
-          echo "BUCK MEDIA PREP: ${SECONDS}s"
-      - name: Verify startup and export demo
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist/web
-          touch dist/.gdignore
-          godot --headless --editor --import
-          godot --headless --script tests/menu_smoke.gd
-          godot --headless --script tests/attract_smoke.gd
-          godot --headless --script tests/title_performance_smoke.gd
-          godot --headless --export-release 'Web' dist/web/index.html
-          test -s dist/web/index.pck
-          test -s dist/web/index.wasm
+          path: .cache/runtime/*.tgz
+          key: buck-runtime-${{ hashFiles('runtime.lock.json') }}
+      - run: npm test
+      - run: python3 -m unittest discover -s tests -p '*_test.py'
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
       - uses: actions/upload-artifact@v4
         with:
           name: Buck-Bumble-Web
           path: dist/web/
           if-no-files-found: error
-      - name: Stage cache-safe restart page
-        run: bash tools/stage_pages.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-test-results
+          path: test-results/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/pages/
+          path: dist/web/
           name: buck-pages-${{ github.run_attempt }}
-
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: export
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -117,7 +57,7 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy playable game
         id: pages
         uses: actions/deploy-pages@v4
         with:

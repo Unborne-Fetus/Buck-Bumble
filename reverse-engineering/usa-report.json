@@ -1,0 +1,38 @@
+{
+  "revision": "Buck Bumble (USA), revision 0",
+  "size": 12582912,
+  "sha256": "d21e3d1c2ec4d7f025cfaa119553be9a5fa87a9fd6625ef1ef44dc1d4b0aa54b",
+  "sha1": "01d9497ea0e1f68ae285b8c7a57439b42b7d9a56",
+  "title": "BUCK BUMBLE",
+  "cartridge_id": "NBLE",
+  "entry_point": "0x80010400",
+  "crc": [
+    "0x85ae781a",
+    "0xc756f05d"
+  ],
+  "boot_crc32": "0x90bb6cb5",
+  "segments": [
+    {
+      "name": "boot",
+      "rom_start": "0x1000",
+      "rom_end": "0x205b0",
+      "ram_start": "0x80010400",
+      "bss_end": "0x80043970",
+      "evidence": "Header entry; entry clears 0x8002f9b0..0x80043970. Mixed code, data and RSP microcode."
+    },
+    {
+      "name": "game",
+      "rom_start": "0x205b0",
+      "rom_end": "0xdd400",
+      "ram_start": "0x80043970",
+      "bss_end": "0x80107e80",
+      "evidence": "DMA call at 0x800112c8 reads 0xb00205b0..0xb00dd400 into 0x80043970; following loop clears 0x801007c0..0x80107e80."
+    }
+  ],
+  "graphics_microcode": [
+    {
+      "rom": "0x1e8e9",
+      "identifier": "RSP Gfx ucode F3DEX       fifo 2.04  Yoshitaka Yasumoto 1998 Nintendo."
+    }
+  ]
+}

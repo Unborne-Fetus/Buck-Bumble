@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#100e16">
+  <title>Buck Bumble</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" aria-label="Buck Bumble home"><span class="hex">B</span> BUCK BUMBLE</a>
+    <div class="header-actions"><span class="edition">USA · 1998</span><button id="help" aria-controls="controls" aria-expanded="false">Controls</button></div>
+  </header>
+  <main>
+    <section id="library" aria-labelledby="title">
+      <div class="eyebrow"><span class="signal"></span> THE ORIGINAL ADVENTURE</div>
+      <img class="wordmark" src="./assets/buck-mark.webp" alt="Buck Bumble">
+      <h1 id="title">Small hero.<br><span>Big mission.</span></h1>
+      <p class="intro">Take flight. Fight the Herd. Save the garden.<br>The complete Nintendo 64 game, ready to play.</p>
+      <div id="drop-zone" class="cartridge-panel">
+        <div class="cartridge-icon" aria-hidden="true">▰</div>
+        <div class="cartridge-copy"><h2 id="cartridge-title">Your cartridge. Your adventure.</h2><p id="cartridge-detail">Choose a Buck Bumble USA .z64, .n64, or .v64 file.</p></div>
+        <button class="secondary" id="choose">Choose cartridge</button>
+        <input id="rom" type="file" accept=".z64,.n64,.v64" hidden aria-label="Buck Bumble USA cartridge">
+      </div>
+      <label class="remember"><input id="remember" type="checkbox" checked> Remember this cartridge on this device</label>
+      <p id="status" role="status" aria-live="polite">Your cartridge stays on this device.</p>
+      <div class="launch-actions"><button class="primary" id="play" disabled>Play Buck Bumble <span aria-hidden="true">↗</span></button><button id="forget" hidden>Remove saved cartridge</button></div>
+      <p class="local-note">Keyboard, controller, and touch supported. Saves stay on this device.</p>
+    </section>
+    <section id="session" hidden aria-label="Buck Bumble game">
+      <div class="session-bar"><span><span class="signal"></span> BUCK BUMBLE <small>USA</small></span><button id="leave">Back to library</button></div>
+      <div id="screen"></div>
+      <p id="session-status" role="status">Preparing the game…</p>
+      <p class="game-hint">Press Enter for Start. Use the player toolbar for pause, save states, settings, and fullscreen.</p>
+    </section>
+    <section id="controls" hidden aria-labelledby="controls-title">
+      <div class="controls-heading"><h2 id="controls-title">Ready for takeoff</h2><button id="close-help" aria-label="Close controls">✕</button></div>
+      <div class="controls-grid">
+        <div><h3>Keyboard</h3><dl><dt>Analog stick / move</dt><dd>W A S D</dd><dt>D-pad</dt><dd>Arrow keys</dd><dt>A / B</dt><dd>Z / X</dd><dt>Z trigger</dt><dd>C</dd><dt>L / R</dt><dd>Q / E</dd><dt>C buttons</dt><dd>I J K L</dd><dt>Start / pause menu</dt><dd>Enter</dd></dl></div>
+        <div><h3>Controller & touch</h3><p>Connect a controller before starting. The left stick moves Buck; A, B, Start, and shoulder buttons map to the N64 controller. Change any mapping in the player’s Control Settings.</p><p>Touch controls appear on touch devices. In the original title menu, use the stick to choose <strong>Start 1P Game</strong> or <strong>Training</strong>.</p><p>Use <strong>Export Save File</strong> in the player menu to back up your Controller Pak. Save states can also be downloaded and restored.</p></div>
+      </div>
+    </section>
+  </main>
+  <footer><span>A fan preservation project · <a href="./about.html">Credits & source</a></span><span>WEB / WINDOWS <span id="version"></span></span></footer>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

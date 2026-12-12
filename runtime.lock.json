@@ -1,0 +1,17 @@
+{
+  "version": "4.2.3",
+  "packages": [
+    {
+      "spec": "@emulatorjs/emulatorjs@4.2.3",
+      "archive": "emulatorjs-emulatorjs-4.2.3.tgz",
+      "sha256": "8033a18a3398cae5efd7a4c12a633b10672435977290959633d671365b589639",
+      "directory": "frontend"
+    },
+    {
+      "spec": "@emulatorjs/core-mupen64plus_next@4.2.3",
+      "archive": "emulatorjs-core-mupen64plus_next-4.2.3.tgz",
+      "sha256": "2b8952aabbe32dc620cbde31b4456a16d7ff96116f471283699dc9ae09724417",
+      "directory": "core"
+    }
+  ]
+}

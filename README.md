@@ -1,52 +1,115 @@
-# Buck-Bumble
-Right about now, it's time to rock with the biggity Buck Bumble
-Right about now, it's time to rock with the biggity Buck Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boo to the boo to the boo boo bum to the bass
-Bum to the boo to the boo to the the boo bum to the bass
-Munu munu mah munu munu mah munu munu mah munu munu mah
-Bassy munu munu mah munu munu mah bassy madde ooh la de DE
-Munu munu bum munu munu bum munu munu bum munu munu Bumble munu munu mah munu munu mah bassy madde ooh la de DE
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the B-B-B-B-Bumble
-Bum to the boom to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boom to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boom to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boom to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boo to the boo to the boo boo bum to the bass
-Bum to the boo to the boo to the the boo bum to the bass
-Munu munu mah munu munu mah munu munu mah munu munu mah
-Bassy munu munu mah munu munu mah bassy madde ooh la de DE
-Munu munu bum munu munu bum munu munu bum munu munu Bumble munu munu mah munu munu mah bassy madde ooh la de DE
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the B-B-B-B-Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the bum to the bum to the bass to the bum to the boom to the Bumble
-Bum to the boo to the boo to the boo boo bum to the bass
-Bum to the boo to the boo to the the boo bum to the bass
-Munu munu mah munu munu mah munu munu mah munu munu mah
-Bassy munu munu mah munu munu mah bassy madde ooh la de DE
-Munu munu bum munu munu bum munu munu bum munu munu Bumble munu munu mah munu munu mah bassy madde ooh la de DE
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the
-Bum to the bum to the bum to the bass to the bum to the boom to the...
+# Buck Bumble — playable web and Windows build
 
-## Godot menu demo
+The main build now plays the original Buck Bumble game. Import a **Buck Bumble
+USA revision 0** cartridge once, then start the game in the browser or the
+portable Windows application. The runtime is included; no separate emulator
+installation, BIOS, video download, or runtime CDN is needed.
 
-This fan presentation preview remasters the opening and **Choose Your Game** in Godot. It does not contain, ask for, or launch a cartridge or external player. The original playable mission is not included. The two original PNG sheets supplied for this prototype are credited to the original Buck Bumble developers/publishers; this is not an official release. The real NTSC title composition and pulsing menu states are based on frames from [Ravenlord’s N64 capture](https://archive.org/details/n-64-longplay-buck-bumble-us). The opening is the original NTSC cutscene, taken directly from the recording with its picture, captions, and audio. The original N64 title mix by Justin Scharvona continues in the menu, sourced from [Zophar’s game-audio archive](https://www.zophar.net/music/nintendo-64-usf/buck-bumble). The opening and two short original-game traversal excerpts are prepared at build time. No cartridge ROM is included. The widescreen title uses a reference-matched hexapodal character with fitted purple armor, green visor, and separate translucent wings, airborne entrance, four-foot landing, brief rear-up, foreleg gestures and reactive glances, colored lighting, layered dusk clouds, honeycomb detail toward the sides, and drifting particles. Upright gold title letters move independently. The three startup cards use current studio marks, a cleaned original Buck Bumble wordmark and separately drawn historical copyright text; see [mark sources](assets/boot/SOURCES.md). The original opening is restored at 1920×1332 with gentle source deblocking, noise and banding reduction, and higher-quality encoding; its composition, audio, and 30 fps presentation are unchanged. The interface targets 60 rendered frames per second. The version stamp appears only on the title. The Web demo checks for a new release on page start or Escape from the title screen, with no update UI.
+**Current implementation:** an emulation-based preservation build using
+Mupen64Plus Next in WebAssembly, with an Electron Windows application. This is
+not yet a native decompilation or static recompilation. The original game still
+executes its MIPS code. The ROM analysis and verified memory map for that next
+stage are in [reverse-engineering/](reverse-engineering/README.md).
 
-- **Controls:** watch the three preceding title cards and the opening (or advance with Enter, Space, click, or controller A/Start), then use Up/Down, W/S, the D-pad or stick, or point and click. Esc replays startup. F11 toggles fullscreen. Two-player and Load Game remain dim and unavailable, as on an original boot without a second controller or saved game. **Start 1P Game** remains unavailable until the original mission can be preserved accurately. Training and Options are preview rows only. After 27 seconds on the title without input, one of two original gameplay excerpts plays. A button or pointer action returns you to your previous selection without confirming it.
-- **Windows:** run the portable x64 `Buck-Bumble-Menu-Demo.exe`.
-- **Web:** extract the Web zip, start `python -m http.server 8000` from the extracted folder, then open `http://localhost:8000`. Opening the HTML from disk directly will not load WebAssembly.
-- **Source:** open `project.godot` with Godot 4.7.2. Install the matching official export templates. Run `bash tools/prepare_opening.sh` (FFmpeg and Python required), and `bash tools/prepare_attract.sh`, then run `godot --headless --editor --import`, `godot --headless --script tests/menu_smoke.gd` and `godot --headless --script tests/attract_smoke.gd`, and `godot --headless --script tests/title_performance_smoke.gd`. The **Web** and **Windows Desktop** presets share the same scene and build number from `project.godot`. The copy of the opening and title theme are prepared locally or during CI, not checked into Git.
+The previous title-only Godot prototype is archived in
+[legacy/title-demo/](legacy/title-demo/). It is no longer the deployed build.
 
-Godot editor/templates and prepared media are cached independently in Actions. Code-only changes reuse the media instead of re-encoding the opening. The title typeface is Lilita One under its [SIL Open Font License](assets/fonts/OFL-LilitaOne.txt).
+## Play
+
+- **Web:** [Open Buck Bumble](https://unborne-fetus.github.io/Buck-Bumble/).
+  Choose your original USA cartridge (`.z64`, `.v64`, or `.n64`), then select
+  **Play Buck Bumble**. The original game boots, including its intro, title,
+  training, mission selection and gameplay. Use **Start 1P Game** to begin.
+- **Windows:** download the `Buck-Bumble-Windows-x64` artifact from the latest
+  successful [Windows build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/windows.yml),
+  extract it, and run `Buck-Bumble-0.2.0-Windows-x64.exe`. It includes its player
+  and works without an emulator installed. The executable is currently unsigned.
+- **Downloadable web build:** extract the `Buck-Bumble-Web` artifact from the
+  [Web build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/web.yml),
+  run `python3 -m http.server 3000` in the extracted folder, and open
+  `http://localhost:3000`. HTML cannot launch WebAssembly directly from disk.
+
+Cartridge bytes are checked against the complete original SHA-256, normalized
+to big endian, and never uploaded. “Remember this cartridge” stores it locally
+in IndexedDB. “Remove saved cartridge” deletes that copy while keeping game
+saves. No ROM is checked into Git or included in public artifacts.
+
+## Controls and saves
+
+| N64 input | Keyboard |
+| --- | --- |
+| Analog stick | W / A / S / D |
+| D-pad | Arrow keys |
+| A / B | Z / X |
+| Z trigger | C |
+| L / R | Q / E |
+| C buttons | I / J / K / L |
+| Start | Enter |
+
+The original game uses the analog stick in its menus. Controllers and touch
+controls are supported by the player; controller mappings can be changed in
+**Control Settings**. The default first-controller accessory is a Memory Pak.
+The player toolbar provides pause, restart, fullscreen, save states, and save
+file import/export. Controller Pak saves persist locally and are flushed before
+returning to the library. Export a save file to move progress between devices.
+Browser site-data deletion also removes locally stored cartridges and saves.
+
+WebAssembly emulation needs a modern browser with WebGL and hardware
+acceleration. The default internal resolution is 320×240 with the original 4:3
+aspect ratio and original game timing. Software-rendered cloud browsers can run
+substantially slower; this build does not promise a new 60 fps game simulation.
+No mission logic, physics, or game assets have been replaced with approximations.
+
+## Build and check
+
+Use Node.js 24, npm, and `tar` (included on the GitHub Actions runners and current
+Windows). No Godot installation or prepared video is needed.
+
+```sh
+npm ci
+npm test
+python3 -m unittest discover -s tests -p '*_test.py'
+npm run build
+npx playwright install chromium
+npm run test:web
+npm run dev
+```
+
+`npm run build` downloads two exact npm archives, verifies their SHA-256 against
+[runtime.lock.json](runtime.lock.json), and stages editable frontend sources and
+both WebGL core variants under `dist/web/`. The archives are cached under
+`.cache/runtime/`. Later builds can reuse them without network access. The
+frontend's localhost CDN update probe is explicitly removed during staging.
+
+```sh
+npm start              # desktop application from source
+npm run test:desktop   # desktop protocol and renderer smoke check
+npm run dist:windows   # portable x64 EXE in release/
+```
+
+Electron 45 installs its runtime explicitly. `npm start` and `npm run
+test:desktop` do this automatically through `npm run install:electron`.
+Both build workflows run directly from **main**. The Web workflow tests and
+deploys the actual playable launcher to Pages; the Windows workflow packages
+the same game code and assets into the EXE.
+
+The optional real-cartridge test is local and never uploads the ROM:
+
+```sh
+BUCK_ROM='/absolute/path/Buck Bumble (USA).z64' npm run test:rom
+```
+
+It checks cartridge persistence, core boot and advancing frames, pause/resume,
+state serialization/restoration, save flushing, cartridge deletion, and absence
+of external runtime requests. `BUCK_CHROMIUM=/usr/bin/chromium` selects an
+installed Chromium when needed. The ROM-free CI tests cover invalid/truncated
+and tampered files, storage failure, responsive controls, and bundled runtime
+availability. Native game reconstruction remains separate from these checks.
+
+## Source and attribution
+
+Argonaut Software developed Buck Bumble; Ubi Soft published it in 1998. This is
+an independent fan project. The launcher/research code is GNU GPL v3 or later;
+the game remains separate. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+for the pinned runtime, licenses, corresponding source, and the local frontend
+patch. Electron/Chromium licenses accompany the Windows runtime.
