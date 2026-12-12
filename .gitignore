@@ -12,6 +12,9 @@ playwright-report/
 *.state
 __pycache__/
 .venv/
+build/
+native/build/
+native/recovery/work/
 reverse-engineering/generated/
 
 assets/opening.ogv

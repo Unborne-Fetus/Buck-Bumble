@@ -1,0 +1,11 @@
+diff --git a/src/symbol_lists.cpp b/src/symbol_lists.cpp
+--- a/src/symbol_lists.cpp
++++ b/src/symbol_lists.cpp
+@@ -31,6 +31,7 @@ const std::unordered_set<std::string> N64Recomp::reimplemented_funcs {
+     "__osSpSetPc",
+     // Controller functions
+     "osContInit",
++    "osContReset",
+     "osContStartReadData",
+     "osContGetReadData",
+     "osContStartQuery",

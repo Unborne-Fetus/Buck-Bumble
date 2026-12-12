@@ -1,0 +1,54 @@
+name: Build native game code
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: buck-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate recovery manifest
+        run: python -m unittest discover -s native/tests -p '*_test.py'
+      - name: Configure native library and boot probe
+        run: cmake -S . -B build/native -DBUCK_BUILD_HOST=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Compile game C and native host
+        run: cmake --build build/native --config Release --parallel 3
+      - name: Compare reconstructed source with translated originals
+        run: ctest --test-dir build/native -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Buck-Bumble-Native-Research-${{ matrix.os }}
+          path: |
+            build/native/Release/buck_native_probe.exe
+            build/native/buck_native_probe
+          if-no-files-found: error
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: native/site/
+      - uses: actions/deploy-pages@v4
+        id: deploy

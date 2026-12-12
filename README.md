@@ -1,115 +1,106 @@
-# Buck Bumble — playable web and Windows build
+# Buck Bumble — native reconstruction
 
-The main build now plays the original Buck Bumble game. Import a **Buck Bumble
-USA revision 0** cartridge once, then start the game in the browser or the
-portable Windows application. The runtime is included; no separate emulator
-installation, BIOS, video download, or runtime CDN is needed.
+The active project recovers the USA game's code into C and compiles it ahead of
+time for the host CPU. The game functions are editable source files under
+[native/recompiled/](native/recompiled/). Readable reconstructed implementations
+live in [native/src/recovered.c](native/src/recovered.c) and are selected by the
+native build.
 
-**Current implementation:** an emulation-based preservation build using
-Mupen64Plus Next in WebAssembly, with an Electron Windows application. This is
-not yet a native decompilation or static recompilation. The original game still
-executes its MIPS code. The ROM analysis and verified memory map for that next
-stage are in [reverse-engineering/](reverse-engineering/README.md).
+**This is not a finished playable port.** The full native boot path, rendering,
+audio task processing, input and save behavior still need integration and
+validation. A successful C translation or library build does not prove those
+systems or all game paths work.
 
-The previous title-only Godot prototype is archived in
-[legacy/title-demo/](legacy/title-demo/). It is no longer the deployed build.
+The native build does not use the previous EmulatorJS/Mupen runtime. Its source
+is archived under `legacy/emulated-player/` and is excluded from builds and
+deployments. There is no emulation fallback.
 
-## Play
+## Current source
 
-- **Web:** [Open Buck Bumble](https://unborne-fetus.github.io/Buck-Bumble/).
-  Choose your original USA cartridge (`.z64`, `.v64`, or `.n64`), then select
-  **Play Buck Bumble**. The original game boots, including its intro, title,
-  training, mission selection and gameplay. Use **Start 1P Game** to begin.
-- **Windows:** download the `Buck-Bumble-Windows-x64` artifact from the latest
-  successful [Windows build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/windows.yml),
-  extract it, and run `Buck-Bumble-0.2.0-Windows-x64.exe`. It includes its player
-  and works without an emulator installed. The executable is currently unsigned.
-- **Downloadable web build:** extract the `Buck-Bumble-Web` artifact from the
-  [Web build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/web.yml),
-  run `python3 -m http.server 3000` in the extracted folder, and open
-  `http://localhost:3000`. HTML cannot launch WebAssembly directly from disk.
+- 1,910 reviewed function candidates with ROM/RAM addresses and sizes.
+- 1,862 translated C implementations, including every current candidate in the
+  main game-code range; 37 SDK symbols map to native platform services.
+- 11 untranslated platform/debug/data candidates, retained with diagnostics.
+  The host exits if an unresolved target is called rather than fabricating a
+  result.
+- Readable source for the audio heap initializer/allocator and a seven-byte
+  piecewise curve decoder. These replace the corresponding translated routines
+  in the active native build.
+- Native tests compare reconstructed routines with separately compiled literal
+  translations, checking memory outputs and return values across randomized
+  and boundary inputs.
 
-Cartridge bytes are checked against the complete original SHA-256, normalized
-to big endian, and never uploaded. “Remember this cartridge” stores it locally
-in IndexedDB. “Remove saved cartridge” deletes that copy while keeping game
-saves. No ROM is checked into Git or included in public artifacts.
+These are candidate and translation counts, not validated decompilation
+coverage. See [the recovery notes](native/recovery/README.md),
+[original ROM/load-map analysis](reverse-engineering/README.md), and
+[toolchain pins](native/toolchain.lock.json).
 
-## Controls and saves
+## Build editable native code
 
-| N64 input | Keyboard |
-| --- | --- |
-| Analog stick | W / A / S / D |
-| D-pad | Arrow keys |
-| A / B | Z / X |
-| Z trigger | C |
-| L / R | Q / E |
-| C buttons | I / J / K / L |
-| Start | Enter |
-
-The original game uses the analog stick in its menus. Controllers and touch
-controls are supported by the player; controller mappings can be changed in
-**Control Settings**. The default first-controller accessory is a Memory Pak.
-The player toolbar provides pause, restart, fullscreen, save states, and save
-file import/export. Controller Pak saves persist locally and are flushed before
-returning to the library. Export a save file to move progress between devices.
-Browser site-data deletion also removes locally stored cartridges and saves.
-
-WebAssembly emulation needs a modern browser with WebGL and hardware
-acceleration. The default internal resolution is 320×240 with the original 4:3
-aspect ratio and original game timing. Software-rendered cloud browsers can run
-substantially slower; this build does not promise a new 60 fps game simulation.
-No mission logic, physics, or game assets have been replaced with approximations.
-
-## Build and check
-
-Use Node.js 24, npm, and `tar` (included on the GitHub Actions runners and current
-Windows). No Godot installation or prepared video is needed.
+Use CMake 3.20+ and a recent C/C++ compiler (GCC 14 is verified locally; the
+Windows workflow uses MSVC). The checked-in C is sufficient for the core build
+and reference tests; no cartridge, Node.js, Godot or emulator is needed.
 
 ```sh
-npm ci
-npm test
-python3 -m unittest discover -s tests -p '*_test.py'
-npm run build
-npx playwright install chromium
-npm run test:web
-npm run dev
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --config Release -j 3
+ctest --test-dir build/native -C Release --output-on-failure
+python3 -m unittest discover -s native/tests -p '*_test.py'
 ```
 
-`npm run build` downloads two exact npm archives, verifies their SHA-256 against
-[runtime.lock.json](runtime.lock.json), and stages editable frontend sources and
-both WebGL core variants under `dist/web/`. The archives are cached under
-`.cache/runtime/`. Later builds can reuse them without network access. The
-frontend's localhost CDN update probe is explicitly removed during staging.
+The output includes `buck_game`, a native static library containing the
+translated game/support functions and readable replacements. It is not a game
+launcher by itself. Each translated function has its own file so a recovered
+implementation can replace it without rewriting unrelated generated code.
+
+## Native boot validation host
 
 ```sh
-npm start              # desktop application from source
-npm run test:desktop   # desktop protocol and renderer smoke check
-npm run dist:windows   # portable x64 EXE in release/
+cmake -S . -B build/host -DBUCK_BUILD_HOST=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/host --target buck_native_probe --config Release -j 3
+./build/host/buck_native_probe '/path/Buck Bumble (USA).z64'
 ```
 
-Electron 45 installs its runtime explicitly. `npm start` and `npm run
-test:desktop` do this automatically through `npm run install:electron`.
-Both build workflows run directly from **main**. The Web workflow tests and
-deploys the actual playable launcher to Pages; the Windows workflow packages
-the same game code and assets into the EXE.
+This fetches the pinned N64ModernRuntime sources for host threads, queues,
+timers and cartridge asset reads. An existing checkout can be supplied with
+`-DBUCK_RUNTIME_SOURCE_DIR=/path/N64ModernRuntime`.
 
-The optional real-cartridge test is local and never uploads the ROM:
+The probe executes statically compiled C. Its headless renderer is only a
+validation boundary: it reports an emitted display list and exits. It does not
+render a game frame, implement missing audio microcode, or claim to be a
+playable build. Unsupported calls and a boot timeout fail explicitly.
+
+## Reproduce the translation
+
+The verified input is **Buck Bumble USA, revision 0**, normalized SHA-256
+`d21e3d1c2ec4d7f025cfaa119553be9a5fa87a9fd6625ef1ef44dc1d4b0aa54b`.
 
 ```sh
-BUCK_ROM='/absolute/path/Buck Bumble (USA).z64' npm run test:rom
+python3 -m venv .venv
+.venv/bin/pip install -r native/requirements.txt
+PATH="$PWD/.venv/bin:$PATH" python native/tools/build_recompiler.py
+python native/tools/recompile.py '/path/Buck Bumble (USA).z64'
 ```
 
-It checks cartridge persistence, core boot and advancing frames, pause/resume,
-state serialization/restoration, save flushing, cartridge deletion, and absence
-of external runtime requests. `BUCK_CHROMIUM=/usr/bin/chromium` selects an
-installed Chromium when needed. The ROM-free CI tests cover invalid/truncated
-and tampered files, storage failure, responsive controls, and bundled runtime
-availability. Native game reconstruction remains separate from these checks.
+Activate the virtual environment in the usual way on Windows. Pass
+`--recompiler /path/N64Recomp` when using an existing tool build. Translation
+goes to `.cache/native-regenerated/`, leaving checked-in edits intact. Review
+the diff before copying regenerated files into `native/recompiled/`.
 
-## Source and attribution
+The ROM supplies assets and fixed data at runtime. No ROM is included in Git or
+public build artifacts. The reviewed function manifest and explicit exclusions
+make regeneration fail on new translation errors instead of silently dropping
+code or replacing instructions with NOPs.
 
-Argonaut Software developed Buck Bumble; Ubi Soft published it in 1998. This is
-an independent fan project. The launcher/research code is GNU GPL v3 or later;
-the game remains separate. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-for the pinned runtime, licenses, corresponding source, and the local frontend
-patch. Electron/Chromium licenses accompany the Windows runtime.
+## Next integration work
+
+Identify and validate the remaining native SDK boundaries, trace a complete boot
+through display-list submission, connect a host renderer, statically translate
+the required audio task code, and validate original menus, missions, controller
+input and saves. Naming, data structures, and readable source reconstruction
+continue alongside that work.
+
+Buck Bumble was developed by Argonaut Software and published by Ubi Soft.
+Original game code/assets retain their ownership. Project-authored adapters and
+tools use the root GPL license; N64Recomp's vendored compatibility header is MIT
+licensed with its notice in `native/third_party/`. N64ModernRuntime is GPL v3.

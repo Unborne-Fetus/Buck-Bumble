@@ -1,0 +1,44 @@
+#include "recomp.h"
+#include "funcs.h"
+
+RECOMP_FUNC void func_8008BA3C(uint8_t* rdram, recomp_context* ctx) {
+    uint64_t hi = 0, lo = 0, result = 0;
+    int c1cs = 0;
+    // 0x8008BA3C: addiu       $sp, $sp, -0x18
+    ctx->r29 = ADD32(ctx->r29, -0X18);
+    // 0x8008BA40: addu        $v1, $a0, $zero
+    ctx->r3 = ADD32(ctx->r4, 0);
+    // 0x8008BA44: beq         $v1, $zero, L_8008BA64
+    if (ctx->r3 == 0) {
+        // 0x8008BA48: sw          $ra, 0x10($sp)
+        MEM_W(0X10, ctx->r29) = ctx->r31;
+            goto L_8008BA64;
+    }
+    // 0x8008BA48: sw          $ra, 0x10($sp)
+    MEM_W(0X10, ctx->r29) = ctx->r31;
+    // 0x8008BA4C: lw          $v0, 0x88($v1)
+    ctx->r2 = MEM_W(ctx->r3, 0X88);
+    // 0x8008BA50: addiu       $a1, $zero, 0x3
+    ctx->r5 = ADD32(0, 0X3);
+    // 0x8008BA54: lh          $a0, 0x20($v0)
+    ctx->r4 = MEM_H(ctx->r2, 0X20);
+    // 0x8008BA58: lw          $v0, 0x24($v0)
+    ctx->r2 = MEM_W(ctx->r2, 0X24);
+    // 0x8008BA5C: jalr        $v0
+    // 0x8008BA60: addu        $a0, $v1, $a0
+    ctx->r4 = ADD32(ctx->r3, ctx->r4);
+    LOOKUP_FUNC(ctx->r2)(rdram, ctx);
+        goto after_0;
+    // 0x8008BA60: addu        $a0, $v1, $a0
+    ctx->r4 = ADD32(ctx->r3, ctx->r4);
+    after_0:
+L_8008BA64:
+    // 0x8008BA64: lw          $ra, 0x10($sp)
+    ctx->r31 = MEM_W(ctx->r29, 0X10);
+    // 0x8008BA68: jr          $ra
+    // 0x8008BA6C: addiu       $sp, $sp, 0x18
+    ctx->r29 = ADD32(ctx->r29, 0X18);
+    return;
+    // 0x8008BA6C: addiu       $sp, $sp, 0x18
+    ctx->r29 = ADD32(ctx->r29, 0X18);
+;}

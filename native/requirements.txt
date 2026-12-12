@@ -1,0 +1,5 @@
+capstone==5.0.9
+spimdisasm==1.43.0
+rabbitizer==1.16.2
+cmake==4.5.1
+ninja==1.13.2

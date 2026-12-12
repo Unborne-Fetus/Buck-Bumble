@@ -1,0 +1,50 @@
+# USA function recovery
+
+The reviewed manifest maps the two ROM load segments to 1,910 function
+candidates. 1,862 translate to C, 37 names resolve to native libultra services,
+and 11 platform/debug/data candidates remain untranslated. These counts are
+translation coverage, not proof that every boundary or game path is correct.
+All 1,580 candidates in the main game-code range translate.
+
+The initial text ranges were recovered with spimdisasm 1.43.0 and GCC compiler
+settings:
+
+| Region | ROM start | ROM end (exclusive) | RAM start |
+| --- | --- | --- | --- |
+| Entry | `0x1000` | `0x103C` | `0x80010400` |
+| Boot / SDK / support | `0x1C70` | `0x1E79C` | `0x80011070` |
+| Game | `0x29210` | `0xA81A0` | `0x8004C5D0` |
+
+Example discovery command (generates local assembly and function candidates):
+
+```sh
+python -m spimdisasm singleFileDisasm '/path/Buck Bumble (USA).z64' \
+  native/recovery/work/game --start 0x29210 --end 0xa81a0 \
+  --vram 0x8004c5d0 --compiler GCC \
+  --function-info native/recovery/work/game-functions.csv
+```
+
+The manifest also splits directly called entries and the known thread
+entry points that the initial linear scan merged across infinite loops.
+Control-flow reachability separates suffix bytes that are unreachable from the
+preceding function. Their original bytes remain recorded for further analysis.
+Some contain separate indirect entries: the scheduler thread at `0x80027E04`
+was recovered from the `osCreateThread` call at `0x80028268` and is compiled
+as `buck_scheduler_thread`. Other suffixes still require classification. The original and resulting sizes are
+recorded in `unreachable-suffixes.json`. The eight-byte islands at `0x800512D8` and `0x80052558` are data, not
+functions. Their bytes and evidence are recorded in `data-islands.json`.
+
+`host-symbols.json` records the current libultra API identifications. Names are
+based on argument layouts, thread/queue structures, hardware accesses and call
+sites. They still need validation on the complete game path; a named import
+alone is not evidence that native boot or gameplay works.
+
+`unsupported.json` retains each translation failure rather than patching the
+instruction to a NOP. The native host reports these targets and exits if one
+is called. Some represent debug/exception code that a native OS replaces;
+others need more boundary analysis. There is no emulator fallback.
+
+The checked-in C retains instruction addresses to make further naming and
+reconstruction traceable. Readable replacements live in `native/src/` and are
+selected by CMake; tests compile the translated original separately to compare
+the recovered implementation's memory outputs and return values.

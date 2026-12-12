@@ -1,0 +1,3 @@
+# Preserve the static recompiler's output formatting and collapse it in reviews.
+native/recompiled/* linguist-generated=true -whitespace
+native/third_party/* linguist-vendored=true -whitespace

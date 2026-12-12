@@ -1,0 +1,46 @@
+{
+  "T_800118BC": {
+    "address": "0x800118bc",
+    "diagnostic": "Unhandled branch in T_800118BC at 0x800118C0 to 0x84001064\nError in recompiling T_800118BC, clearing output file\nError recompiling T_800118BC"
+  },
+  "T_80012B6C": {
+    "address": "0x80012b6c",
+    "diagnostic": "Unhandled instruction: lwc2\nError in recompiling T_80012B6C, clearing output file\nError recompiling T_80012B6C"
+  },
+  "func_800189AC": {
+    "address": "0x800189ac",
+    "diagnostic": "Negative offset for sw to stack: -16\nFailed to analyze func_800189AC\nError recompiling func_800189AC"
+  },
+  "func_80019964": {
+    "address": "0x80019964",
+    "diagnostic": "[Warn] Function func_80019964 is branching outside of the function (to 0x80019934)\nUnhandled branch in func_80019964 at 0x80019A44 to 0x8001991C\nError in recompiling func_80019964, clearing output file\nError recompiling func_80019964"
+  },
+  "func_80019BA4": {
+    "address": "0x80019ba4",
+    "diagnostic": "Unhandled cop0 register in mtc0: 14\nError in recompiling func_80019BA4, clearing output file\nError recompiling func_80019BA4"
+  },
+  "func_8001AA00": {
+    "address": "0x8001aa00",
+    "diagnostic": "Unhandled cop0 register in mfc0: 13\nError in recompiling func_8001AA00, clearing output file\nError recompiling func_8001AA00"
+  },
+  "func_8001C850": {
+    "address": "0x8001c850",
+    "diagnostic": "Unhandled cop0 register in mfc0: 10\nError in recompiling func_8001C850, clearing output file\nError recompiling func_8001C850"
+  },
+  "func_80026CA8": {
+    "address": "0x80026ca8",
+    "diagnostic": "Unhandled branch in func_80026CA8 at 0x80026CB4 to 0x80026C88\nError in recompiling func_80026CA8, clearing output file\nError recompiling func_80026CA8"
+  },
+  "func_8002A500": {
+    "address": "0x8002a500",
+    "diagnostic": "Unhandled cop0 register in mtc0: 11\nError in recompiling func_8002A500, clearing output file\nError recompiling func_8002A500"
+  },
+  "func_8002AB30": {
+    "address": "0x8002ab30",
+    "diagnostic": "Unhandled cop0 register in mfc0: 10\nError in recompiling func_8002AB30, clearing output file\nError recompiling func_8002AB30"
+  },
+  "func_8002D590": {
+    "address": "0x8002d590",
+    "diagnostic": "Unhandled instruction: INVALID\nError in recompiling func_8002D590, clearing output file\nError recompiling func_8002D590"
+  }
+}

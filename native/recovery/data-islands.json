@@ -1,0 +1,18 @@
+[
+  {
+    "start": "0x800512D8",
+    "rom": "0x2DF18",
+    "size": 8,
+    "bytes": "746f722e00000000",
+    "reason": "Unreferenced data after return, includes text tor.; not a function.",
+    "aligned_pointer_occurrences": 0
+  },
+  {
+    "start": "0x80052558",
+    "rom": "0x2F198",
+    "size": 8,
+    "bytes": "6f284a3229000000",
+    "reason": "Unreferenced eight-byte island between a return and the next function; no incoming calls or function pointers. Its accidental decode is ldr followed by a write to zero.",
+    "aligned_pointer_occurrences": 0
+  }
+]
