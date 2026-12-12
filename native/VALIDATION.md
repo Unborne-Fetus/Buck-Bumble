@@ -11,16 +11,22 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
 - The translated game library and the native research host compile and link.
 - The experimental SDL player links with RT64 and starts using software Vulkan.
   The original controller-pak warning renders and accepts the A button, followed
-  by the publisher logos and original story introduction.
+  by the publisher logos, original story introduction and title menu. Starting
+  a one-player game reaches Mission 1, "Shock Strike," with its briefing, 3D
+  world and HUD. Keyboard input moves Buck and turns the camera.
 - The game's audio DSP program is statically compiled C++, including all 14
   nonzero dispatch targets. The native boot probe completes a DSP task and
   reaches graphics submission. The windowed player continues completing DSP
   tasks; audible output has not been verified (local testing uses dummy audio).
+  One captured mission buffer contained 1,472 nonzero signed PCM samples, ranging
+  from -11,487 to 13,303. This checks sample generation, not audible quality.
 - CTest compares the readable replacements with separately compiled literal
   translations: 4,096 packed curve records and 32,768 heap allocations, including
   zero durations, alignment, exhaustion, and unsigned wraparound.
 - Seven Python checks validate ROM normalization/header integrity and the
   reviewed function manifest, exclusions, source coverage and overlap rejection.
+- Native controller tests check reset status, connected/absent input, disconnect
+  errors, disabled channels and bounds through the original game ABI.
 
 These comparisons establish equivalence to the literal translations for the
 tested inputs. They do not establish that all translated instructions, function
@@ -46,9 +52,16 @@ and rumble services replace the identified serial-interface routines. Additional
 indirect callbacks and a merged scheduler entry were recovered while tracing
 this path. The experimental player renders the original controller-pak prompt.
 A accepts that prompt and the current build continues through publisher logos
-into the story introduction. A previously observed black transition did not
-reproduce after restarting with the freshly linked player. Menus and missions
-remain unvalidated.
+into the story introduction, title menu and first mission. A previously observed
+black transition did not reproduce after restarting with the freshly linked
+player. Movement and camera input were exercised in Mission 1; mission completion
+and later levels remain unvalidated.
+
+The pinned runtime originally used a release-disabled assertion for controller
+reset and omitted absent-controller read errors. The checked-in patch refreshes
+the real host device snapshot and preserves error/output behavior across
+disconnects and disabled channels. Its unimplemented direct raw RDP entry now
+exits explicitly in release builds. The tested path uses display-list tasks.
 
 Run the current trace with:
 
@@ -64,8 +77,8 @@ the public CI build, and no ROM-dependent boot success is asserted there.
 
 ## Remaining release blockers
 
-- Validate title/menu transitions, further SDK identifications and rendering
-  behavior beyond the introduction.
+- Validate mission completion, later levels, further SDK identifications and
+  rendering behavior across the rest of the game.
 - Verify audible output, controller behavior, and persistent controller-pak saves.
 - Validate title/menu flow and missions against the original game.
 - Continue identifying data structures and replacing literal translations with

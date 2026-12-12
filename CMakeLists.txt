@@ -11,6 +11,15 @@ set(BUCK_RT64_SOURCE_DIR "" CACHE PATH "Existing RT64 checkout, or empty to fetc
 if(BUCK_BUILD_PLAYER)
   set(BUCK_BUILD_HOST ON)
 endif()
+function(buck_enable_audio_simd target)
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
+    if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      target_compile_options(${target} PRIVATE /clang:-msse4.1)
+    elseif(NOT MSVC)
+      target_compile_options(${target} PRIVATE -msse4.1)
+    endif()
+  endif()
+endfunction()
 
 file(GLOB BUCK_TRANSLATED CONFIGURE_DEPENDS native/recompiled/*.c)
 list(REMOVE_ITEM BUCK_TRANSLATED
@@ -58,9 +67,16 @@ if(BUCK_BUILD_HOST)
     FetchContent_Declare(buck_runtime
       GIT_REPOSITORY https://github.com/N64Recomp/N64ModernRuntime.git
       GIT_TAG e4342ae030a9d94aa97a81aafd3368ed7daa74df
-      GIT_SUBMODULES_RECURSE TRUE)
+      GIT_SUBMODULES_RECURSE TRUE
+      PATCH_COMMAND "${CMAKE_COMMAND}" "-DBUCK_RUNTIME_SOURCE=<SOURCE_DIR>"
+        "-DBUCK_RUNTIME_PATCH=${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/runtime-controller.patch"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-runtime.cmake")
     FetchContent_MakeAvailable(buck_runtime)
   else()
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DBUCK_RUNTIME_SOURCE=${BUCK_RUNTIME_SOURCE_DIR}"
+      "-DBUCK_RUNTIME_PATCH=${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/runtime-controller.patch"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-runtime.cmake"
+      COMMAND_ERROR_IS_FATAL ANY)
     add_subdirectory("${BUCK_RUNTIME_SOURCE_DIR}" runtime EXCLUDE_FROM_ALL)
   endif()
   # The pinned runtime supplies this GCC warning flag unconditionally.
@@ -76,12 +92,19 @@ if(BUCK_BUILD_HOST)
   add_executable(buck_native_probe native/host/main.cpp native/host/cartridge.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
   target_link_libraries(buck_native_probe PRIVATE buck_game librecomp ultramodern Threads::Threads)
   target_include_directories(buck_native_probe PRIVATE native/recompiled native/include native/third_party)
+  if(BUILD_TESTING)
+    add_executable(buck_platform_tests native/tests/platform_test.cpp)
+    target_include_directories(buck_platform_tests PRIVATE native/third_party)
+    # The SDK and host scheduler have mutual references in their static archives.
+    target_link_libraries(buck_platform_tests PRIVATE librecomp ultramodern librecomp ultramodern Threads::Threads)
+    add_test(NAME native_controller_services COMMAND buck_platform_tests)
+    add_test(NAME unsupported_direct_rdp COMMAND buck_platform_tests --unsupported-rdp)
+    set_tests_properties(unsupported_direct_rdp PROPERTIES WILL_FAIL TRUE)
+  endif()
   if(UNIX AND NOT APPLE)
     target_link_options(buck_native_probe PRIVATE -rdynamic)
   endif()
-  if(NOT MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
-    target_compile_options(buck_native_probe PRIVATE -msse4.1)
-  endif()
+  buck_enable_audio_simd(buck_native_probe)
 endif()
 
 if(BUCK_BUILD_PLAYER)
@@ -115,7 +138,8 @@ if(BUCK_BUILD_PLAYER)
   target_include_directories(buck_bumble PRIVATE native/recompiled native/include native/third_party
     "${BUCK_RT64_SOURCE_DIR}/src" "${BUCK_RT64_SOURCE_DIR}/src/contrib"
     "${BUCK_RT64_SOURCE_DIR}/src/contrib/hlslpp/include" "${BUCK_RT64_SOURCE_DIR}/src/contrib/dxc/inc"
-    "${BUCK_RT64_SOURCE_DIR}/src/rhi" "${BUCK_RT64_SOURCE_DIR}/src/render" "${BUCK_RT64_BUILD_DIR}/src")
+    "${BUCK_RT64_SOURCE_DIR}/src/rhi" "${BUCK_RT64_SOURCE_DIR}/src/render" "${CMAKE_BINARY_DIR}/src")
+  buck_enable_audio_simd(buck_bumble)
   if(WIN32)
     target_compile_definitions(buck_bumble PRIVATE NOMINMAX)
     target_compile_options(buck_bumble PRIVATE /utf-8)
@@ -132,8 +156,5 @@ if(BUCK_BUILD_PLAYER)
     target_compile_definitions(buck_bumble PRIVATE RT64_SDL_WINDOW_VULKAN)
     target_link_libraries(buck_bumble PRIVATE SDL2::SDL2 ${CMAKE_DL_LIBS} atomic)
     target_link_options(buck_bumble PRIVATE -rdynamic)
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
-      target_compile_options(buck_bumble PRIVATE -msse4.1)
-    endif()
   endif()
 endif()

@@ -1,0 +1,67 @@
+#include <ultramodern/input.hpp>
+#include <ultramodern/ultra64.h>
+#include "recomp.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+extern "C" void osContReset_recomp(uint8_t*, recomp_context*);
+extern "C" void osContGetReadData_recomp(uint8_t*, recomp_context*);
+extern "C" void osDpSetNextBuffer_recomp(uint8_t*, recomp_context*);
+
+namespace {
+bool connected = true;
+void check(bool condition, const char* message) {
+    if (!condition) { std::fprintf(stderr, "%s\n", message); std::exit(1); }
+}
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2 && std::strcmp(argv[1], "--unsupported-rdp") == 0) {
+        recomp_context context{};
+        osDpSetNextBuffer_recomp(nullptr, &context);
+        return 0; // CTest must reject an unsupported entry returning normally.
+    }
+    ultramodern::input::callbacks_t callbacks{};
+    callbacks.get_connected_device_info = [](int port) {
+        using namespace ultramodern::input;
+        return connected_device_info_t{port == 0 && connected ? Device::Controller : Device::None, Pak::None};
+    };
+    callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) {
+        if (port || !connected) return false;
+        *buttons = 0x9000; *x = *y = 0; return true;
+    };
+    ultramodern::input::set_callbacks(callbacks);
+    std::vector<uint8_t> ram(0x800000, 0xCD);
+    recomp_context context{};
+    constexpr int32_t status_address = int32_t(0x80001000u);
+    constexpr int32_t pad_address = int32_t(0x80001100u);
+    auto* status = reinterpret_cast<OSContStatus*>(ram.data() + 0x1000);
+    context.r4 = int32_t(0x80001200u);
+    context.r5 = status_address;
+    osContReset_recomp(ram.data(), &context);
+    check(context.r2 == 0 && status[0].type == 5 && status[0].status == 0 && status[0].err_no == 0,
+        "Controller reset did not return the connected host device");
+    for (int port = 1; port < 4; ++port) check(status[port].err_no == 8, "Absent controller reset status was lost");
+    context.r4 = pad_address;
+    osContGetReadData_recomp(ram.data(), &context);
+    uint8_t* rdram = ram.data();
+    check(uint16_t(MEM_H(0, pad_address)) == 0x9000 && MEM_B(4, pad_address) == 0,
+        "Connected controller buttons were not written through the game ABI");
+    for (int port = 1; port < 4; ++port) {
+        check(MEM_B(port * 6 + 4, pad_address) == 8, "Absent controller read error was not written");
+        check(uint16_t(MEM_H(port * 6, pad_address)) == 0xCDCD, "Absent controller button data was overwritten");
+    }
+    connected = false;
+    osContGetReadData_recomp(ram.data(), &context);
+    check(MEM_B(4, pad_address) == 8, "Disconnected controller retained a successful read status");
+    osContSetCh(ram.data(), 0);
+    std::fill(ram.begin() + 0x1100, ram.begin() + 0x1118, 0xAB);
+    osContGetReadData_recomp(ram.data(), &context);
+    check(std::all_of(ram.begin() + 0x1100, ram.begin() + 0x1118, [](uint8_t value) { return value == 0xAB; }),
+        "Disabled controller channels changed their previous output");
+    check(ram[0x10FC] == 0xCD && ram[0x1118] == 0xCD, "Controller reads wrote outside their output array");
+    std::puts("Native reset, connected/absent reads, disconnect and ABI bounds verified.");
+}

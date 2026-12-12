@@ -7,9 +7,9 @@ live in [native/src/recovered.c](native/src/recovered.c) and are selected by the
 native build.
 
 **This is not a finished playable port.** Native startup now renders the
-original startup prompt, publisher logos and story introduction, and accepts
-controller input. Menus, missions and saving are not yet validated. The audio
-DSP executes compiled C++ ahead of time.
+original startup, title menu and Mission 1. Keyboard movement and camera turning
+work in that mission. Mission completion, later levels, saving and Windows
+gameplay remain unvalidated. The audio DSP is also compiled C++.
 
 The native build does not use the previous EmulatorJS/Mupen runtime. Its source
 is archived under `legacy/emulated-player/` and is excluded from builds and
@@ -64,6 +64,8 @@ cmake --build build/host --target buck_native_probe --config Release -j 3
 This fetches the pinned N64ModernRuntime sources for host threads, queues,
 timers and cartridge asset reads. An existing checkout can be supplied with
 `-DBUCK_RUNTIME_SOURCE_DIR=/path/N64ModernRuntime`.
+The build applies the checked-in runtime patch for controller reset/disconnect
+status and an explicit diagnostic for unsupported direct raw RDP submission.
 
 The probe executes statically compiled C and the compiled audio DSP. It
 succeeds only after graphics submission and a completed audio task. Its
@@ -118,7 +120,7 @@ code or replacing instructions with NOPs.
 
 ## Next integration work
 
-Validate original menus and missions, and implement native progress saving.
+Validate mission completion and later levels, and implement native progress saving.
 Naming, data structures, and readable
 source reconstruction continue alongside that work.
 

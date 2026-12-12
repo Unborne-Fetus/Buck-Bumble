@@ -1,0 +1,70 @@
+diff --git a/librecomp/src/cont.cpp b/librecomp/src/cont.cpp
+index 7ad6c21..448f8d1 100644
+--- a/librecomp/src/cont.cpp
++++ b/librecomp/src/cont.cpp
+@@ -46,15 +46,23 @@ extern "C" void osContGetReadData_recomp(uint8_t* rdram, recomp_context* ctx) {
+     PTR(OSContPad) data = _arg<0, PTR(OSContPad)>(rdram, ctx);
+ 
+     OSContPad dummy_data[MAXCONTROLLERS];
++    // osContSetCh can limit polling to fewer than four ports. Preserve output
++    // for channels that osContGetReadData leaves untouched.
++    for (int controller = 0; controller < MAXCONTROLLERS; controller++) {
++        dummy_data[controller].button = MEM_H(6 * controller + 0, data);
++        dummy_data[controller].stick_x = MEM_B(6 * controller + 2, data);
++        dummy_data[controller].stick_y = MEM_B(6 * controller + 3, data);
++        dummy_data[controller].err_no = MEM_B(6 * controller + 4, data);
++    }
+ 
+     osContGetReadData(dummy_data);
+ 
+     for (int controller = 0; controller < MAXCONTROLLERS; controller++) {
++        MEM_B(6 * controller + 4, data) = dummy_data[controller].err_no;
+         if (dummy_data[controller].err_no == 0) {
+             MEM_H(6 * controller + 0, data) = dummy_data[controller].button;
+             MEM_B(6 * controller + 2, data) = dummy_data[controller].stick_x;
+             MEM_B(6 * controller + 3, data) = dummy_data[controller].stick_y;
+-            MEM_B(6 * controller + 4, data) = dummy_data[controller].err_no;
+         }
+     }
+ }
+diff --git a/librecomp/src/dp.cpp b/librecomp/src/dp.cpp
+index 97dbd8e..4b02d51 100644
+--- a/librecomp/src/dp.cpp
++++ b/librecomp/src/dp.cpp
+@@ -1,4 +1,6 @@
+ #include "recomp.h"
++#include <cstdio>
++#include <cstdlib>
+ 
+ enum class RDPStatusBit {
+     XbusDmem = 0,
+@@ -30,7 +32,9 @@ constexpr void update_bit(uint32_t& state, uint32_t flags, RDPStatusBit bit) {
+ uint32_t rdp_state = 1 << (int)RDPStatusBit::BufferReady;
+ 
+ extern "C" void osDpSetNextBuffer_recomp(uint8_t* rdram, recomp_context* ctx) {
+-    assert(false);
++    std::fputs("Native runtime: direct raw RDP submissions are not implemented.\n", stderr);
++    std::fflush(stderr);
++    std::quick_exit(2);
+ }
+ 
+ extern "C" void osDpGetStatus_recomp(uint8_t* rdram, recomp_context* ctx) {
+diff --git a/ultramodern/src/input.cpp b/ultramodern/src/input.cpp
+index 23228c7..827eadb 100644
+--- a/ultramodern/src/input.cpp
++++ b/ultramodern/src/input.cpp
+@@ -104,8 +104,12 @@ extern "C" s32 osContInit(RDRAM_ARG PTR(OSMesgQueue) mq, u8* bitpattern, PTR(OSC
+     return 0;
+ }
+ 
+-extern "C" s32 osContReset(RDRAM_ARG PTR(OSMesgQueue) mq, PTR(OSContStatus) data) {
+-    assert(false);
++extern "C" s32 osContReset(RDRAM_ARG PTR(OSMesgQueue) mq, PTR(OSContStatus) data_) {
++    // Host devices do not require a PIF reset transaction. Refresh the same
++    // connected-device/status snapshot returned after the hardware reset.
++    max_controllers = MAXCONTROLLERS;
++    u8 pattern;
++    __osContGetInitData(&pattern, TO_PTR(OSContStatus, data_));
+     return 0;
+ }
+ 
