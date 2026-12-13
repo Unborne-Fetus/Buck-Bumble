@@ -46,7 +46,7 @@ def main():
             destination = notices / dependency / source.relative_to(checkout)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
-    print(f'Native package written to {output}; cartridge assets are supplied separately at runtime.')
+    print(f'Native package written to {output}; extracted assets are bundled and no ROM is required.')
 
 
 if __name__ == '__main__':
