@@ -68,12 +68,18 @@ fi
 if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     # Only observe game pixels and send the same keyboard keys a player uses.
     # Require distinct title, briefing and mission-pause text in order.
-    screen_text() {
-        local threshold="$1"
+    read_pixels() {
+        local input="$1" threshold="$2"
         local effects=(-colorspace gray -normalize -sharpen 0x0.7)
         if [[ "$threshold" != none ]]; then effects+=(-threshold "$threshold" -negate); fi
-        timeout 5 import -window "$game" -resize '1280x960!' "${effects[@]}" png:ocr.png || return 1
+        timeout 5 convert "$input" -resize '1280x960!' "${effects[@]}" png:ocr.png || return 1
         timeout 5 tesseract ocr.png stdout --psm 11 | tr '[:lower:]' '[:upper:]'
+    }
+    screen_text() {
+        # ImageMagick 6 import captures the window, but does not accept
+        # convert-only filters such as -normalize.
+        timeout 5 import -window "$game" png:captured.png || return 1
+        read_pixels captured.png "$1"
     }
     visible_text() {
         local pattern="$1" threshold
@@ -87,9 +93,9 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
         printf 'Last OCR result: %s\n' "${words:-<none>}"
     }
     # Validate the OCR adapter before relying on absence of in-game text.
-    convert -size 900x250 xc:white -fill black -font DejaVu-Sans -pointsize 60 \
+    convert -size 960x720 xc:white -fill black -font DejaVu-Sans -pointsize 40 \
         -gravity center -annotate 0 'START 1P GAME' png:ocr-fixture.png
-    if ! timeout 5 tesseract ocr-fixture.png stdout --psm 11 | grep -Fq 'START 1P GAME'; then
+    if ! read_pixels ocr-fixture.png none | grep -Fq 'START 1P GAME'; then
         echo 'Local OCR fixture failed; game progression was not tested'; exit 1
     fi
     xdotool windowfocus --sync "$game"
