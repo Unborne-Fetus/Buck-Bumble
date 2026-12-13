@@ -45,23 +45,25 @@ for ((attempt=0; attempt<90; attempt++)); do
 done
 [[ "$rendered" == 1 ]] || { echo 'Native window did not present a nonblank game image'; exit 1; }
 
-xdotool windowfocus --sync "$game" key F1
-options=""
-for ((attempt=0; attempt<40; attempt++)); do
-    kill -0 "$pid"
-    options="$(xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' 2>/dev/null | head -1 || true)"
-    [[ -z "$options" ]] || break
-    sleep 0.25
-done
-[[ -n "$options" ]] || { echo 'F1 did not open keyboard options in the rendered player'; exit 1; }
-xdotool windowfocus --sync "$options" key Escape
-for ((attempt=0; attempt<40; attempt++)); do
-    kill -0 "$pid"
-    if ! xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' >/dev/null 2>&1; then break; fi
-    sleep 0.25
-done
-if xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' >/dev/null 2>&1; then
-    echo 'Escape did not close keyboard options'; exit 1
+if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" != 1 ]]; then
+    xdotool windowfocus --sync "$game" key F1
+    options=""
+    for ((attempt=0; attempt<40; attempt++)); do
+        kill -0 "$pid"
+        options="$(xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' 2>/dev/null | head -1 || true)"
+        [[ -z "$options" ]] || break
+        sleep 0.25
+    done
+    [[ -n "$options" ]] || { echo 'F1 did not open keyboard options in the rendered player'; exit 1; }
+    xdotool windowfocus --sync "$options" key Escape
+    for ((attempt=0; attempt<40; attempt++)); do
+        kill -0 "$pid"
+        if ! xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' >/dev/null 2>&1; then break; fi
+        sleep 0.25
+    done
+    if xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' >/dev/null 2>&1; then
+        echo 'Escape did not close keyboard options'; exit 1
+    fi
 fi
 if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     # Only observe game pixels and send the same keyboard keys a player uses.
@@ -70,8 +72,8 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
         local threshold="$1"
         local effects=(-colorspace gray -normalize -sharpen 0x0.7)
         if [[ "$threshold" != none ]]; then effects+=(-threshold "$threshold" -negate); fi
-        timeout 5 import -window "$game" -resize '1280x960!' "${effects[@]}" png:ocr.png 2>/dev/null || return 1
-        timeout 5 tesseract ocr.png stdout --psm 11 2>/dev/null | tr '[:lower:]' '[:upper:]' || true
+        timeout 5 import -window "$game" -resize '1280x960!' "${effects[@]}" png:ocr.png || return 1
+        timeout 5 tesseract ocr.png stdout --psm 11 | tr '[:lower:]' '[:upper:]'
     }
     visible_text() {
         local pattern="$1" threshold
@@ -84,6 +86,12 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     report_last() {
         printf 'Last OCR result: %s\n' "${words:-<none>}"
     }
+    # Validate the OCR adapter before relying on absence of in-game text.
+    convert -size 900x250 xc:white -fill black -font DejaVu-Sans -pointsize 60 \
+        -gravity center -annotate 0 'START 1P GAME' png:ocr-fixture.png
+    if ! timeout 5 tesseract ocr-fixture.png stdout --psm 11 | grep -Fq 'START 1P GAME'; then
+        echo 'Local OCR fixture failed; game progression was not tested'; exit 1
+    fi
     xdotool windowfocus --sync "$game"
     menu_seen=0
     words=""
@@ -99,6 +107,10 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
         fi
         if (( SECONDS - last_probe >= 20 )); then
             last_probe=$SECONDS
+            # Log only aggregate pixel evidence, not original frames.
+            if timeout 5 import -window "$game" -resize '160x120!' -depth 8 rgb:diagnostic.rgb; then
+                python3 -c 'from pathlib import Path; import hashlib; p=Path("diagnostic.rgb").read_bytes(); print("Buck frame sample:", len(set(zip(p[0::3],p[1::3],p[2::3]))), "colors, digest", hashlib.sha256(p).hexdigest()[:12])'
+            fi
             printf 'Waiting for original title; recent OCR: %.140s\n' "${words//$'\n'/ }"
             if grep -Eq 'PRESS[[:space:]]+START|PUSH[[:space:]]+START' <<< "$words"; then
                 xdotool keydown Return; sleep 0.16; xdotool keyup Return
@@ -143,7 +155,11 @@ for ((attempt=0; attempt<40; attempt++)); do
     if ! kill -0 "$pid" 2>/dev/null; then
         wait "$pid"
         pid=""
-        echo 'RENDER SMOKE PASS: visible native frame, in-game F1 options, clean keyboard exit'
+        if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
+            echo 'MISSION SESSION EXIT PASS'
+        else
+            echo 'RENDER SMOKE PASS: visible native frame, in-game F1 options, clean keyboard exit'
+        fi
         exit 0
     fi
     sleep 0.25
