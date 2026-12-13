@@ -1,6 +1,7 @@
 #include "player.hpp"
 #include "keyboard_controller.hpp"
 #include "keyboard_options.hpp"
+#include "sdl_gamepad.hpp"
 #include "renderer.hpp"
 #include "pak_storage.hpp"
 #include <SDL.h>
@@ -19,7 +20,7 @@
 
 namespace {
 SDL_Window* window = nullptr;
-SDL_GameController* controller = nullptr;
+buck::SdlGamepad gamepad;
 SDL_AudioDeviceID audio_device = 0;
 SDL_AudioStream* audio_stream = nullptr;
 std::mutex audio_mutex, input_mutex;
@@ -33,7 +34,7 @@ std::vector<uint8_t> audio_output;
 using Keyboard = buck::KeyboardController;
 Keyboard input;
 buck::KeyboardOptions keyboard_options;
-std::atomic_bool rumble_available{false}, rumble_requested{false};
+std::atomic_bool rumble_requested{false};
 
 [[noreturn]] void fail_sdl(const char* operation) {
     std::fprintf(stderr, "%s: %s\n", operation, SDL_GetError());
@@ -42,30 +43,10 @@ std::atomic_bool rumble_available{false}, rumble_requested{false};
 
 void update_input(Keyboard::Keys presses, bool focus_lost) {
     const auto held = keyboard_options.held(SDL_GetKeyboardState(nullptr));
-    buck::ControllerState next;
-    auto button = [&](bool down, uint16_t mask) { if (down) next.buttons |= mask; };
-    if (controller && SDL_GameControllerGetAttached(controller)) {
-        auto axis = [&](SDL_GameControllerAxis a) {
-            float value = SDL_GameControllerGetAxis(controller, a) / 32767.0f;
-            return std::abs(value) < 0.15f ? 0.0f : std::clamp(value, -1.0f, 1.0f);
-        };
-        float x = axis(SDL_CONTROLLER_AXIS_LEFTX), y = -axis(SDL_CONTROLLER_AXIS_LEFTY);
-        if (x || y) { next.x = x; next.y = y; }
-        auto pad = [&](SDL_GameControllerButton b, uint16_t mask) { button(SDL_GameControllerGetButton(controller, b), mask); };
-        pad(SDL_CONTROLLER_BUTTON_A, 0x8000); pad(SDL_CONTROLLER_BUTTON_B, 0x4000);
-        pad(SDL_CONTROLLER_BUTTON_START, 0x1000);
-        pad(SDL_CONTROLLER_BUTTON_DPAD_UP, 0x800); pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0x400);
-        pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT, 0x200); pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0x100);
-        pad(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x20); pad(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0x10);
-        button(axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.4f, 0x2000);
-        float cx = axis(SDL_CONTROLLER_AXIS_RIGHTX), cy = axis(SDL_CONTROLLER_AXIS_RIGHTY);
-        button(cy < -0.4f, 8); button(cy > 0.4f, 4); button(cx < -0.4f, 2); button(cx > 0.4f, 1);
-        if (rumble_available) {
-            uint16_t strength = rumble_requested ? 0x8000 : 0;
-            SDL_GameControllerRumble(controller, strength, strength, 100);
-        }
-    }
-    const bool focused = !keyboard_options.open() && window && SDL_GetKeyboardFocus() == window;
+    const bool editing = keyboard_options.open();
+    const auto pad = gamepad.read(!editing && rumble_requested);
+    const auto next = editing ? buck::ControllerState{} : pad;
+    const bool focused = !editing && window && SDL_GetKeyboardFocus() == window;
     std::lock_guard lock(input_mutex);
     if (focus_lost) input.submit(0, 0, next, false);
     input.submit(held, presses, next, focused);
@@ -132,7 +113,7 @@ size_t audio_remaining() {
 void buck_configure_player(recomp::Configuration& config) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) < 0) fail_sdl("Starting SDL");
-    std::atexit(SDL_Quit);
+    std::atexit([] { gamepad.close(); SDL_Quit(); });
     keyboard_options.load();
     SDL_AudioSpec wanted{};
     wanted.freq = audio_output_rate; wanted.format = AUDIO_S16SYS; wanted.channels = 2; wanted.samples = 512;
@@ -142,10 +123,6 @@ void buck_configure_player(recomp::Configuration& config) {
     // SDL opens paused. Prime at least ~43 ms, or two device periods for a
     // backend with a larger buffer, before unpausing.
     audio_preroll_frames = std::max(2048u, 2u * obtained.samples);
-    for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        if (SDL_IsGameController(i)) { controller = SDL_GameControllerOpen(i); if (controller) break; }
-    }
-    rumble_available = controller && SDL_GameControllerHasRumble(controller);
     config.renderer_callbacks.create_render_context = buck_create_renderer;
     config.audio_callbacks = { audio_samples, audio_remaining, audio_frequency };
     config.input_callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) {
@@ -180,6 +157,8 @@ void buck_configure_player(recomp::Configuration& config) {
         bool focus_lost = false;
         const auto window_id = SDL_GetWindowID(window);
         while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED)
+                gamepad.device_changed();
             if (keyboard_options.event(event, window)) {
                 presses = 0;
                 focus_lost = true;
@@ -190,6 +169,9 @@ void buck_configure_player(recomp::Configuration& config) {
                 event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 presses = 0;
                 focus_lost = true;
+            } else if (event.type == SDL_WINDOWEVENT && event.window.windowID == window_id &&
+                event.window.event == SDL_WINDOWEVENT_CLOSE) {
+                ultramodern::quit();
             }
             // SDL's final held-key snapshot misses a tap that starts and ends
             // between polls. Latch key-down edges until the virtual pad is read.

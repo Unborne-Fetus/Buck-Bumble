@@ -29,6 +29,9 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
   ranges. Native pack tests cover decoding, corrupted bytes and missing files.
 - Native controller tests check reset status, connected/absent input, disconnect
   errors, disabled channels and bounds through the original game ABI.
+- The player SDL regression uses a disposable profile and virtual controller to
+  test F1 remapping, persistence, reset, hotplug, detach and replacement. This
+  does not substitute for a physical controller playtest.
 - Native storage tests check ID/inode initialization, protected blocks, reopen
   persistence, failed writes, byte order and preservation of invalid existing
   files. An integration check runs the original compiled PFS code to allocate a

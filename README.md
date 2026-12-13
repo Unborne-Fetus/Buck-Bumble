@@ -122,7 +122,8 @@ Both runtime and renderer sources are fetched at pinned revisions.
 Keyboard: WASD is the stick, J is A, K is B, Space is Z, Enter is Start,
 Q/E are L/R, and the arrow keys are the C buttons. A connected SDL game
 controller uses its left stick, A/B/Start, shoulders, left trigger and right
-stick. Press **F1** for **Options → Keyboard**. Click a binding or select it
+stick. Controllers can connect or reconnect while the game is running; the
+keyboard stays active. Press **F1** for **Options → Keyboard**. Click a binding or select it
 with the arrow keys and press Enter, then press its new key. Assigning a key
 already in use swaps the two actions. Changes are saved to your profile;
 **Reset Defaults** restores the original layout. Esc closes Options first.

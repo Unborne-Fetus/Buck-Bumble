@@ -16,11 +16,15 @@ public:
     KeyboardOptions() : bindings_(defaults, SDL_NUM_SCANCODES, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_F1) {}
     void load() {
         if (char* path = SDL_GetPrefPath("BuckBumble", "Native")) {
-            path_ = std::filesystem::path(reinterpret_cast<const char8_t*>(path)) / "keyboard-v1.txt";
+            const auto file = std::filesystem::path(reinterpret_cast<const char8_t*>(path)) / "keyboard-v1.txt";
             SDL_free(path);
-            std::ifstream file(path_);
-            if (file) bindings_.read(file);
+            load_from(file);
         }
+    }
+    void load_from(const std::filesystem::path& file_path) {
+        path_ = file_path;
+        std::ifstream file(path_);
+        if (file) bindings_.read(file);
     }
     bool open() const { return menu_ != nullptr; }
     KeyboardController::Keys action(SDL_Scancode scan) const {
