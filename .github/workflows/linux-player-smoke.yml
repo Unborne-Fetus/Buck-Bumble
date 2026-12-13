@@ -27,7 +27,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev libdbus-1-dev \
-            libx11-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers xvfb xauth xdotool imagemagick
+            libx11-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers xvfb xauth xdotool imagemagick tesseract-ocr
       - name: Build the native Linux player
         run: |
           cmake -S . -B build/linux-player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release
@@ -40,5 +40,9 @@ jobs:
           cd "$scratch"
           "$exe" --verify-assets
           "$exe" --version
-      - name: Launch real Vulkan renderer and open Options without a ROM
+      - name: Verify rendered startup and F1 options without a ROM
+        run: xvfb-run -a -s '-screen 0 1024x768x24' bash native/tests/linux-render-smoke.sh "$PWD/build/linux-player/buck_bumble"
+      - name: Enter Shock Strike using the real game window
+        env:
+          BUCK_VERIFY_SHOCK_STRIKE: "1"
         run: xvfb-run -a -s '-screen 0 1024x768x24' bash native/tests/linux-render-smoke.sh "$PWD/build/linux-player/buck_bumble"

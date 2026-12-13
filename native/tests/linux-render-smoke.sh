@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Windowed smoke, not an FPS benchmark or a mission-completion test.
+# Windowed startup and optional first-mission entry; not an FPS or completion test.
 set -euo pipefail
 exe="$(realpath "$1")"
 test -x "$exe"
@@ -62,6 +62,70 @@ for ((attempt=0; attempt<40; attempt++)); do
 done
 if xdotool search --onlyvisible --name '^Buck Bumble \| Options \| Keyboard$' >/dev/null 2>&1; then
     echo 'Escape did not close keyboard options'; exit 1
+fi
+if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
+    # Only observe game pixels and send the same keyboard keys a player uses.
+    # Require distinct title, briefing and mission-pause text in order.
+    screen_text() {
+        local threshold="$1"
+        local effects=(-colorspace gray -normalize)
+        if [[ "$threshold" != none ]]; then effects+=(-threshold "$threshold"); fi
+        timeout 5 import -window "$game" -resize '1280x960!' "${effects[@]}" png:ocr.png 2>/dev/null || return 1
+        timeout 5 tesseract ocr.png stdout --psm 11 2>/dev/null | tr '[:lower:]' '[:upper:]' || true
+    }
+    visible_text() {
+        local pattern="$1" threshold
+        for threshold in none 65%; do
+            words="$(screen_text "$threshold")" || continue
+            if grep -Eq "$pattern" <<< "$words"; then return 0; fi
+        done
+        return 1
+    }
+    report_last() {
+        printf 'Last OCR result: %s\n' "${words:-<none>}"
+    }
+    xdotool windowfocus --sync "$game"
+    menu_seen=0
+    for ((attempt=0; attempt<30; attempt++)); do
+        kill -0 "$pid"
+        if visible_text 'START[[:space:]]*[1IL2Z][[:space:]]*P[[:space:]]*GAME|LOAD[[:space:]]+GAME'; then
+            menu_seen=1
+            break
+        fi
+        if [[ $((attempt % 3)) == 0 ]]; then xdotool keydown Return; sleep 0.16; xdotool keyup Return; fi
+        sleep 0.6
+    done
+    [[ "$menu_seen" == 1 ]] || { echo 'Original title menu not recognized'; report_last; exit 1; }
+    echo 'BUCK MILESTONE: original title menu'
+    # An unmodified, fresh profile leaves Start 1P Game selected.
+    xdotool keydown j; sleep 0.20; xdotool keyup j
+    briefing_seen=0
+    for ((attempt=0; attempt<28; attempt++)); do
+        kill -0 "$pid"
+        if visible_text 'SHOCK[[:space:][:punct:]]*STRIKE'; then
+            briefing_seen=1
+            break
+        fi
+        sleep 0.55
+    done
+    [[ "$briefing_seen" == 1 ]] || { echo 'Shock Strike briefing not recognized'; report_last; exit 1; }
+    echo 'BUCK MILESTONE: Shock Strike briefing'
+    xdotool keydown j; sleep 0.20; xdotool keyup j
+    sleep 4
+    # Validate a mission-only menu rather than mistaking an animated intro or splash for gameplay.
+    mission_seen=0
+    for ((attempt=0; attempt<8; attempt++)); do
+        kill -0 "$pid"
+        xdotool keydown Return; sleep 0.2; xdotool keyup Return
+        sleep 1
+        if visible_text 'REVIEW[[:space:]]+BRIEFING|RESTART[[:space:]]+MISSION'; then
+            mission_seen=1
+            break
+        fi
+        sleep 0.75
+    done
+    [[ "$mission_seen" == 1 ]] || { echo 'Shock Strike mission pause menu not recognized'; report_last; exit 1; }
+    echo 'SHOCK STRIKE ENTRY PASS: title, briefing and first mission confirmed from rendered game'
 fi
 xdotool windowfocus --sync "$game" key Escape
 for ((attempt=0; attempt<40; attempt++)); do
