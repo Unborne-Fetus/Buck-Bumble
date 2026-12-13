@@ -68,14 +68,14 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     # Require distinct title, briefing and mission-pause text in order.
     screen_text() {
         local threshold="$1"
-        local effects=(-colorspace gray -normalize)
-        if [[ "$threshold" != none ]]; then effects+=(-threshold "$threshold"); fi
+        local effects=(-colorspace gray -normalize -sharpen 0x0.7)
+        if [[ "$threshold" != none ]]; then effects+=(-threshold "$threshold" -negate); fi
         timeout 5 import -window "$game" -resize '1280x960!' "${effects[@]}" png:ocr.png 2>/dev/null || return 1
         timeout 5 tesseract ocr.png stdout --psm 11 2>/dev/null | tr '[:lower:]' '[:upper:]' || true
     }
     visible_text() {
         local pattern="$1" threshold
-        for threshold in none 65%; do
+        for threshold in none 48%; do
             words="$(screen_text "$threshold")" || continue
             if grep -Eq "$pattern" <<< "$words"; then return 0; fi
         done
@@ -86,14 +86,25 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     }
     xdotool windowfocus --sync "$game"
     menu_seen=0
-    for ((attempt=0; attempt<30; attempt++)); do
+    words=""
+    # The original startup + story can take over a minute. Do not time out
+    # at a logo, and avoid repeatedly pressing Start on an unrecognized screen.
+    title_deadline=$((SECONDS + 145))
+    last_probe=$SECONDS
+    while (( SECONDS < title_deadline )); do
         kill -0 "$pid"
-        if visible_text 'START[[:space:]]*[1IL2Z][[:space:]]*P[[:space:]]*GAME|LOAD[[:space:]]+GAME'; then
+        if visible_text 'START[[:space:]]*([1IL2Z]([[:space:]]*P|[[:space:]]+PLAYER))[[:space:]]*GAME|LOAD[[:space:]]+GAME'; then
             menu_seen=1
             break
         fi
-        if [[ $((attempt % 3)) == 0 ]]; then xdotool keydown Return; sleep 0.16; xdotool keyup Return; fi
-        sleep 0.6
+        if (( SECONDS - last_probe >= 20 )); then
+            last_probe=$SECONDS
+            printf 'Waiting for original title; recent OCR: %.140s\n' "${words//$'\n'/ }"
+            if grep -Eq 'PRESS[[:space:]]+START|PUSH[[:space:]]+START' <<< "$words"; then
+                xdotool keydown Return; sleep 0.16; xdotool keyup Return
+            fi
+        fi
+        sleep 0.8
     done
     [[ "$menu_seen" == 1 ]] || { echo 'Original title menu not recognized'; report_last; exit 1; }
     echo 'BUCK MILESTONE: original title menu'
