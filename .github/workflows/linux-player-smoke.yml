@@ -1,0 +1,44 @@
+name: Render Buck in Linux CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/linux-player-smoke.yml'
+      - 'CMakeLists.txt'
+      - 'native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buck-linux-player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player:
+    name: Render and exercise the standalone player
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build and virtual display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev libdbus-1-dev \
+            libx11-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers xvfb xauth xdotool imagemagick
+      - name: Build the native Linux player
+        run: |
+          cmake -S . -B build/linux-player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/linux-player --target buck_bumble buck_sdl_tests --parallel 3
+      - name: Check SDL controls and standalone asset lookup
+        run: |
+          ctest --test-dir build/linux-player -R '^player_sdl_controls$' --output-on-failure
+          exe="$PWD/build/linux-player/buck_bumble"
+          scratch="$(mktemp -d)"
+          cd "$scratch"
+          "$exe" --verify-assets
+          "$exe" --version
+      - name: Launch real Vulkan renderer and open Options without a ROM
+        run: xvfb-run -a -s '-screen 0 1024x768x24' bash native/tests/linux-render-smoke.sh "$PWD/build/linux-player/buck_bumble"
