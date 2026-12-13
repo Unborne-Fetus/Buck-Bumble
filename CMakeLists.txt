@@ -26,6 +26,12 @@ list(REMOVE_ITEM BUCK_TRANSLATED
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F20.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F80.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8004C5D0.c")
+if(BUCK_BUILD_HOST)
+  list(REMOVE_ITEM BUCK_TRANSLATED
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8001D050.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8001D3B0.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80020000.c")
+endif()
 add_library(buck_game STATIC ${BUCK_TRANSLATED} native/src/recovered.c native/src/asset_reader.c)
 target_include_directories(buck_game PUBLIC native/third_party native/include native/recompiled)
 if(MSVC)
@@ -89,17 +95,31 @@ if(BUCK_BUILD_HOST)
   find_package(Threads REQUIRED)
   add_library(buck_assets STATIC native/host/asset_pack.cpp)
   target_include_directories(buck_assets PUBLIC native/include)
+  add_library(buck_pak_storage STATIC native/host/pak_storage.cpp)
+  target_include_directories(buck_pak_storage PUBLIC native/include)
   function(buck_bundle_assets target)
     add_custom_command(TARGET ${target} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/assets"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/native/assets/buck-usa.bba" "$<TARGET_FILE_DIR:${target}>/assets/buck-usa.bba")
   endfunction()
-  add_executable(buck_native_probe native/host/main.cpp native/host/cartridge.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
-  target_link_libraries(buck_native_probe PRIVATE buck_game buck_assets librecomp ultramodern Threads::Threads)
+  add_executable(buck_native_probe native/host/main.cpp native/host/cartridge.cpp native/host/pak.cpp native/host/save_validation.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
+  target_link_libraries(buck_native_probe PRIVATE buck_game buck_assets buck_pak_storage librecomp ultramodern Threads::Threads)
   buck_bundle_assets(buck_native_probe)
   target_include_directories(buck_native_probe PRIVATE native/recompiled native/include native/third_party)
   if(BUILD_TESTING)
+    add_executable(buck_pak_tests native/tests/pak_test.cpp native/host/pak.cpp)
+    target_include_directories(buck_pak_tests PRIVATE native/third_party)
+    target_link_libraries(buck_pak_tests PRIVATE buck_pak_storage)
+    add_test(NAME native_progress_storage COMMAND buck_pak_tests)
+    if(BUCK_BUILD_PLAYER)
+      set(BUCK_SAVE_VALIDATION_TARGET buck_bumble)
+    else()
+      set(BUCK_SAVE_VALIDATION_TARGET buck_native_probe)
+    endif()
+    add_test(NAME original_save_filesystem COMMAND ${CMAKE_COMMAND}
+      "-DPROBE_EXECUTABLE=$<TARGET_FILE:${BUCK_SAVE_VALIDATION_TARGET}>" "-DTEST_BASE_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/native/tests/save-sdk.cmake")
     add_executable(buck_asset_tests native/tests/assets_test.cpp)
     target_link_libraries(buck_asset_tests PRIVATE buck_assets)
     add_test(NAME native_asset_pack COMMAND buck_asset_tests "${CMAKE_CURRENT_SOURCE_DIR}/native/assets/buck-usa.bba")
@@ -144,8 +164,8 @@ if(BUCK_BUILD_PLAYER)
     add_subdirectory("${BUCK_RT64_SOURCE_DIR}" "${BUCK_RT64_BUILD_DIR}")
   endif()
   add_executable(buck_bumble native/host/main.cpp native/host/player.cpp native/host/renderer.cpp
-    native/host/cartridge.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
-  target_link_libraries(buck_bumble PRIVATE buck_game buck_assets librecomp ultramodern Threads::Threads rt64)
+    native/host/cartridge.cpp native/host/pak.cpp native/host/save_validation.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
+  target_link_libraries(buck_bumble PRIVATE buck_game buck_assets buck_pak_storage librecomp ultramodern Threads::Threads rt64)
   buck_bundle_assets(buck_bumble)
   target_compile_definitions(buck_bumble PRIVATE BUCK_RENDER_PLAYER SDL_MAIN_HANDLED)
   target_include_directories(buck_bumble PRIVATE native/recompiled native/include native/third_party

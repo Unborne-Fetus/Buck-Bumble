@@ -71,7 +71,10 @@ def main():
         'arrows=C buttons, Esc=close. An SDL controller is also supported.\n\n'
         'Experimental: startup, title and Mission 1 movement were exercised locally. '
         'Windows and Linux headless boot tests use the bundled data without a ROM. '
-        'Controller Pak saving is unfinished; mission completion, later levels and '
+        'Native progress storage is enabled automatically. Saves are kept under '
+        '%LOCALAPPDATA%/BuckBumble/saves/controller1.mpk on Windows. '
+        'The original compiled PFS allocation/save/reopen/load integration test passes. '
+        'Mission completion, later levels and '
         'Windows windowed gameplay remain unvalidated.\n\n'
         f'Source on main: {source_sha}.\n', encoding='utf-8')
     existing = subprocess.run(['gh', 'release', 'view', tag, '--repo', repo,

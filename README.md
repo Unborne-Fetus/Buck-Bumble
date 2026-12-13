@@ -8,7 +8,7 @@ native build.
 
 **This is not a finished playable port.** Native startup now renders the
 original startup, title menu and Mission 1. Keyboard movement and camera turning
-work in that mission. Mission completion, later levels, saving and Windows
+work in that mission. Mission completion, later levels and Windows
 gameplay remain unvalidated. The audio DSP is also compiled C++.
 
 **The native download runs without a ROM.** Extract the entire download and
@@ -122,7 +122,26 @@ Both runtime and renderer sources are fetched at pinned revisions.
 Keyboard: WASD is the stick, J is A, K is B, Space is Z, Enter is Start,
 Q/E are L/R, and the arrow keys are the C buttons. A connected SDL game
 controller uses its left stick, A/B/Start, shoulders, left trigger and right
-stick. Esc closes the player. Controller Pak saving is not implemented yet.
+stick. Esc closes the player.
+
+## Progress saving
+
+The original game save routines use a native file-backed Controller Pak on
+controller port 1. The player creates it automatically; no accessory or setup
+is needed. The original game handles its save slots and progress data.
+
+- Windows: `%LOCALAPPDATA%\BuckBumble\saves\controller1.mpk`
+- Linux: `$XDG_DATA_HOME/buck-bumble/saves/controller1.mpk`, or
+  `~/.local/share/buck-bumble/saves/controller1.mpk` when that variable is unset.
+
+Save data stays in your user profile when you replace the player download.
+Writes use a flushed temporary file and atomic replacement. Existing files
+with an invalid size are preserved and reported instead of reset.
+
+The storage tests exercise the original compiled PFS routines through
+initialization, file allocation, saving, reopening and loading. Developers can
+run `buck_native_probe --test-save /path/to/a/new/test-profile` to repeat the
+integration check without touching their usual saves.
 
 ## Reproduce the translation
 
@@ -155,7 +174,7 @@ code or replacing instructions with NOPs.
 
 ## Next integration work
 
-Validate mission completion and later levels, and implement native progress saving.
+Validate mission completion and later levels.
 Naming, data structures, and readable
 source reconstruction continue alongside that work.
 

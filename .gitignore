@@ -9,6 +9,8 @@ playwright-report/
 *.n64
 *.v64
 *.srm
+*.mpk
+*.mpk.tmp
 *.state
 __pycache__/
 .venv/

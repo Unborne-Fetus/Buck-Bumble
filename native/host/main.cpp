@@ -14,6 +14,8 @@
 #include "funcs.h"
 #include "audio_rsp.hpp"
 #include "asset_pack.hpp"
+#include "pak_storage.hpp"
+#include "save_validation.hpp"
 #ifdef BUCK_RENDER_PLAYER
 #include "player.hpp"
 #endif
@@ -22,6 +24,7 @@
 static std::atomic_uint display_lists{0};
 static auto started = std::chrono::steady_clock::now();
 static std::vector<uint8_t> native_assets;
+static bool testing_save = false;
 
 static std::filesystem::path executable_directory(const char* argument) {
 #ifdef _WIN32
@@ -101,12 +104,13 @@ int main(int argc, char** argv) {
 #endif
         std::quick_exit(134);
     });
-    auto usage = [&] { std::fprintf(stderr, "Usage: %s [--assets <native pack>] [--verify-assets]\nLaunch without arguments to play using bundled assets.\n", argv[0]); };
+    auto usage = [&] { std::fprintf(stderr, "Usage: %s [--assets <native pack>] [--verify-assets] [--test-save <new profile directory>]\nLaunch without arguments to play using bundled assets.\n", argv[0]); };
     if (argc == 2 && std::strcmp(argv[1], "--help") == 0) { usage(); return 0; }
     bool verify_assets = argc == 2 && std::strcmp(argv[1], "--verify-assets") == 0;
+    testing_save = argc == 3 && std::strcmp(argv[1], "--test-save") == 0;
     auto pack_path = executable_directory(argv[0]) / "assets" / "buck-usa.bba";
     if (argc == 3 && std::strcmp(argv[1], "--assets") == 0) pack_path = argv[2];
-    else if (argc != 1 && !verify_assets) { usage(); return 1; }
+    else if (argc != 1 && !verify_assets && !testing_save) { usage(); return 1; }
     try {
         native_assets = buck::read_asset_pack(pack_path);
     } catch (const std::exception& error) {
@@ -114,9 +118,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (verify_assets) { std::puts("Bundled native assets verified; no ROM is required."); return 0; }
-    auto profile = profile_directory();
+    auto profile = testing_save ? std::filesystem::path(argv[2]) : profile_directory();
+    if (testing_save && std::filesystem::exists(profile)) {
+        std::fputs("Choose a new profile directory for save verification; existing profiles are preserved.\n", stderr); return 1;
+    }
     std::filesystem::create_directories(profile);
     recomp::register_config_path(profile);
+    buck::initialize_pak(profile / "saves" / "controller1.mpk");
     recomp::GameEntry game{};
     game.rom_hash = 0x06bdd92f3f4ae7bdULL;
     game.internal_name = "BUCK BUMBLE         ";
@@ -124,7 +132,7 @@ int main(int argc, char** argv) {
     game.game_id = u8"buck-bumble-usa";
     game.is_enabled = true;
     game.entrypoint_address = (int32_t)0x80010400;
-    game.entrypoint = native_bootstrap;
+    game.entrypoint = testing_save ? buck_validate_save_sdk : native_bootstrap;
     game.load_data_callback = [] {
         recomp::set_rom_contents(std::vector<uint8_t>(native_assets));
         return true;
@@ -156,13 +164,13 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "Native boot reached graphics submission and completed %u compiled audio DSP task(s).\n", buck_audio_tasks_completed());
             std::quick_exit(0);
         }
-        if (std::chrono::steady_clock::now() - started > std::chrono::seconds(8)) {
+        if (std::chrono::steady_clock::now() - started > std::chrono::seconds(testing_save ? 20 : 8)) {
             std::fprintf(stderr, "Native boot validation timed out: display lists=%u, completed audio tasks=%u.\n", display_lists.load(), buck_audio_tasks_completed()); std::quick_exit(2);
         }
     };
     config.rsp_callbacks.get_rsp_microcode = buck_rsp_program;
     config.input_callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) { *buttons = 0; *x = *y = 0; return port == 0; };
-    config.input_callbacks.get_connected_device_info = [](int port) { return ultramodern::input::connected_device_info_t{port == 0 ? ultramodern::input::Device::Controller : ultramodern::input::Device::None, ultramodern::input::Pak::None}; };
+    config.input_callbacks.get_connected_device_info = [](int port) { return ultramodern::input::connected_device_info_t{port == 0 ? ultramodern::input::Device::Controller : ultramodern::input::Device::None, port == 0 && buck::pak_available() ? ultramodern::input::Pak::ControllerPak : ultramodern::input::Pak::None}; };
     config.error_handling_callbacks.message_box = [](const char* message) { std::fprintf(stderr, "Native host: %s\n", message); };
     config.threads_callbacks.get_game_thread_name = [](const OSThread* thread) {
         std::fprintf(stderr, "Native thread: id=%d priority=%d\n", thread->id, thread->priority);
@@ -171,7 +179,7 @@ int main(int argc, char** argv) {
     std::puts("Starting statically compiled Buck Bumble game code; CPU emulation is absent.");
     std::fflush(stdout);
 #ifdef BUCK_RENDER_PLAYER
-    buck_configure_player(config);
+    if (!testing_save) buck_configure_player(config);
 #endif
     recomp::start(config);
 }

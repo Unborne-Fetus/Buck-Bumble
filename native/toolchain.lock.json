@@ -8,7 +8,8 @@
     "repository": "https://github.com/N64Recomp/N64ModernRuntime.git",
     "revision": "e4342ae030a9d94aa97a81aafd3368ed7daa74df",
     "local_patch": "native/toolchain/runtime-controller.patch",
-    "asset_patch": "native/toolchain/runtime-native-assets.patch"
+    "asset_patch": "native/toolchain/runtime-native-assets.patch",
+    "storage_patch": "native/toolchain/runtime-pak.patch"
   },
   "disassembler": "spimdisasm==1.43.0",
   "decoder": "rabbitizer==1.16.2",

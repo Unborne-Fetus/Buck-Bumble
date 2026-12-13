@@ -1,5 +1,6 @@
 #include "player.hpp"
 #include "renderer.hpp"
+#include "pak_storage.hpp"
 #include <SDL.h>
 #ifdef _WIN32
 #include <SDL_syswm.h>
@@ -117,7 +118,7 @@ void buck_configure_player(recomp::Configuration& config) {
     config.input_callbacks.get_connected_device_info = [](int port) {
         using namespace ultramodern::input;
         return connected_device_info_t{port == 0 ? Device::Controller : Device::None,
-            port == 0 && rumble_available ? Pak::RumblePak : Pak::None};
+            port == 0 && buck::pak_available() ? Pak::ControllerPak : Pak::None};
     };
     config.input_callbacks.set_rumble = [](int port, bool on) { if (port == 0) rumble_requested = on; };
     config.gfx_callbacks.create_window = [](void*) -> ultramodern::renderer::WindowHandle {

@@ -29,6 +29,14 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
   ranges. Native pack tests cover decoding, corrupted bytes and missing files.
 - Native controller tests check reset status, connected/absent input, disconnect
   errors, disabled channels and bounds through the original game ABI.
+- Native storage tests check ID/inode initialization, protected blocks, reopen
+  persistence, failed writes, byte order and preservation of invalid existing
+  files. An integration check runs the original compiled PFS code to allocate a
+  file, write 512 bytes, reopen storage, find the file and read every byte back.
+  Duplicate allocation and unaligned writes return their original PFS errors.
+- With a fresh native save profile, the actual game creates its Buck Bumble
+  file and proceeds directly into the publisher logos. The previous missing
+  Controller Pak warning is absent.
 
 These comparisons establish equivalence to the literal translations for the
 tested inputs. They do not establish that all translated instructions, function
@@ -82,7 +90,7 @@ this probe from an empty working directory with the bundled pack.
 
 - Validate mission completion, later levels, further SDK identifications and
   rendering behavior across the rest of the game.
-- Verify audible output, controller behavior, and persistent controller-pak saves.
+- Verify audible output and physical controller behavior across more devices.
 - Validate title/menu flow and missions against the original game.
 - Continue identifying data structures and replacing literal translations with
   readable C. The current generated source still exposes the original game ABI

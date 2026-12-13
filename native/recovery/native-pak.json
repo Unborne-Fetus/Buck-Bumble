@@ -1,0 +1,7 @@
+{
+  "0x8001D050": "__osContRamRead: motor initialization reads block 0x400 through this four-argument routine; the body issues SI DMA and checks data CRC.",
+  "0x8001D3B0": "__osContRamWrite: five arguments, protected ID blocks, serial write/read and CRC validation; used by bank selection, filesystem allocation and file writes.",
+  "0x80020000": "__osPfsGetStatus: requests one channel, checks card-present/pulled/error bits and returns PFS errors.",
+  "selection": "Native host builds select the adapters in native/host/pak.cpp. Literal translations remain checked in and the reviewed function manifest and asset exclusion ranges are unchanged.",
+  "preserved": "The original compiled PFS initialization, checksums, inode allocation, file discovery, read/write, deletion and game save serialization run unchanged. Only accessory block I/O and status use the native file backend."
+}
