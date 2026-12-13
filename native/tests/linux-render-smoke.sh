@@ -105,11 +105,22 @@ if [[ "${BUCK_VERIFY_SHOCK_STRIKE:-0}" == 1 ]]; then
     # at a logo, and avoid repeatedly pressing Start on an unrecognized screen.
     title_deadline=$((SECONDS + 145))
     last_probe=$SECONDS
+    story_key=0
+    story_pattern='MICAL[[:space:]]+SPILL|EVIL[[:space:]]+HERD|THIS[[:space:]]+THREAT'
     while (( SECONDS < title_deadline )); do
         kill -0 "$pid"
         if visible_text 'START[[:space:]]*([1IL2Z]([[:space:]]*P|[[:space:]]+PLAYER))[[:space:]]*GAME|LOAD[[:space:]]+GAME'; then
             menu_seen=1
             break
+        fi
+        if (( story_key < 2 )) && grep -Eq "$story_pattern" <<< "$words"; then
+            # Use normal skip input only while the rendered original story is identified.
+            # Recheck the next frame before trying the alternate key.
+            story_key=$((story_key + 1))
+            if (( story_key == 1 )); then skip=Return; else skip=j; fi
+            printf 'BUCK MILESTONE: original story intro visible; testing %s skip\n' "$skip"
+            xdotool keydown "$skip"; sleep 0.20; xdotool keyup "$skip"
+            sleep 2
         fi
         if (( SECONDS - last_probe >= 20 )); then
             last_probe=$SECONDS
