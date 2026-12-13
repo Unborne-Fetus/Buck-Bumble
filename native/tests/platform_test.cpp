@@ -2,6 +2,8 @@
 #include <ultramodern/ultra64.h>
 #include "recomp.h"
 #include "../host/keyboard_controller.hpp"
+#include "../host/key_bindings.hpp"
+#include <sstream>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +28,21 @@ int main(int argc, char** argv) {
         osDpSetNextBuffer_recomp(nullptr, &context);
         return 0; // CTest must reject an unsupported entry returning normally.
     }
+    constexpr buck::KeyBindings::Map defaults{4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+    buck::KeyBindings options(defaults, 512, 41, 58);
+    check(options.assign(0, 5) && options.keys()[0] == 5 && options.keys()[1] == 4,
+        "Reusing a bound key did not swap actions");
+    check(options.assign(3, 80) && !options.assign(3, 41) && !options.assign(3, 58) &&
+          !options.assign(3, 512) && !options.assign(99, 84),
+        "Keyboard options accepted an invalid or reserved key");
+    std::stringstream saved;
+    options.write(saved);
+    buck::KeyBindings reloaded(defaults, 512, 41, 58);
+    check(reloaded.read(saved) && reloaded.keys() == options.keys(), "Custom bindings did not reload");
+    std::stringstream broken("1 4 4 6 7 8 9 10 11 12 13 14 15 16 17");
+    check(!reloaded.read(broken) && reloaded.keys() == options.keys(), "Corrupt bindings partially changed the layout");
+    reloaded.reset();
+    check(reloaded.keys() == defaults, "Reset did not restore the default key bindings");
     ultramodern::input::callbacks_t callbacks{};
     callbacks.get_connected_device_info = [](int port) {
         using namespace ultramodern::input;

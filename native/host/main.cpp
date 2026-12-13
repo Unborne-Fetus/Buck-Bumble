@@ -18,6 +18,7 @@
 #include "save_validation.hpp"
 #ifdef BUCK_RENDER_PLAYER
 #include "player.hpp"
+#include "build_version.hpp"
 #endif
 #include "recomp_overlays.inl"
 
@@ -104,8 +105,14 @@ int main(int argc, char** argv) {
 #endif
         std::quick_exit(134);
     });
-    auto usage = [&] { std::fprintf(stderr, "Usage: %s [--assets <native pack>] [--verify-assets] [--test-save <new profile directory>]\nLaunch without arguments to play using bundled assets.\n", argv[0]); };
+    auto usage = [&] { std::fprintf(stderr, "Usage: %s [--assets <native pack>] [--verify-assets] [--version (player)] [--test-save <new profile directory>]\nLaunch without arguments to play using bundled assets.\n", argv[0]); };
     if (argc == 2 && std::strcmp(argv[1], "--help") == 0) { usage(); return 0; }
+#ifdef BUCK_RENDER_PLAYER
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::puts(buck::build_version);
+        return 0;
+    }
+#endif
     bool verify_assets = argc == 2 && std::strcmp(argv[1], "--verify-assets") == 0;
     testing_save = argc == 3 && std::strcmp(argv[1], "--test-save") == 0;
     auto pack_path = executable_directory(argv[0]) / "assets" / "buck-usa.bba";

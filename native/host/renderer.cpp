@@ -11,6 +11,8 @@
 namespace {
 using namespace ultramodern::renderer;
 
+constexpr int kTargetPresentationFps = 60;
+
 class BuckRenderer final : public RendererContext {
     std::unique_ptr<RT64::Application> app;
     std::array<uint8_t, 0x1000> dmem{}, imem{};
@@ -27,7 +29,9 @@ class BuckRenderer final : public RendererContext {
         user.extAspectRatio = U::AspectRatio::Original;
         user.antialiasing = U::Antialiasing::None;
         user.internalColorFormat = U::InternalColorFormat::Standard;
-        user.refreshRate = U::RefreshRate::Original;
+        // Ask RT64 to interpolate eligible frames; keep the original game and VI timing.
+        user.refreshRate = U::RefreshRate::Manual;
+        user.refreshRateTarget = kTargetPresentationFps;
         user.resolution = U::Resolution::Manual;
         user.resolutionMultiplier = config.res_option == Resolution::Original2x ? 2.0 : 1.0;
         user.downsampleMultiplier = 1;
@@ -111,7 +115,7 @@ public:
         }
     }
     void shutdown() override { if (app) app->end(); }
-    uint32_t get_display_framerate() const override { return 60; }
+    uint32_t get_display_framerate() const override { return kTargetPresentationFps; }
     float get_resolution_scale() const override { return float(app->userConfig.resolutionMultiplier); }
 };
 }

@@ -1,5 +1,6 @@
 #include "player.hpp"
 #include "keyboard_controller.hpp"
+#include "keyboard_options.hpp"
 #include "renderer.hpp"
 #include "pak_storage.hpp"
 #include <SDL.h>
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -22,18 +24,15 @@ SDL_AudioDeviceID audio_device = 0;
 SDL_AudioStream* audio_stream = nullptr;
 std::mutex audio_mutex, input_mutex;
 uint32_t input_frequency = 48000;
+uint32_t audio_preroll_frames = 0;
+bool audio_playing = false;
+constexpr int audio_output_rate = 48000;
+constexpr uint32_t stereo_frame_bytes = 2 * sizeof(int16_t);
+std::vector<int16_t> audio_swapped;
+std::vector<uint8_t> audio_output;
 using Keyboard = buck::KeyboardController;
 Keyboard input;
-struct KeyBinding { SDL_Scancode scan; Keyboard::Key key; };
-constexpr KeyBinding bindings[] = {
-    {SDL_SCANCODE_J, Keyboard::A}, {SDL_SCANCODE_K, Keyboard::B},
-    {SDL_SCANCODE_SPACE, Keyboard::Z}, {SDL_SCANCODE_RETURN, Keyboard::Start},
-    {SDL_SCANCODE_KP_ENTER, Keyboard::Start}, {SDL_SCANCODE_Q, Keyboard::L}, {SDL_SCANCODE_E, Keyboard::R},
-    {SDL_SCANCODE_UP, Keyboard::CUp}, {SDL_SCANCODE_DOWN, Keyboard::CDown},
-    {SDL_SCANCODE_LEFT, Keyboard::CLeft}, {SDL_SCANCODE_RIGHT, Keyboard::CRight},
-    {SDL_SCANCODE_A, Keyboard::Left}, {SDL_SCANCODE_D, Keyboard::Right},
-    {SDL_SCANCODE_W, Keyboard::Up}, {SDL_SCANCODE_S, Keyboard::Down},
-};
+buck::KeyboardOptions keyboard_options;
 std::atomic_bool rumble_available{false}, rumble_requested{false};
 
 [[noreturn]] void fail_sdl(const char* operation) {
@@ -42,11 +41,7 @@ std::atomic_bool rumble_available{false}, rumble_requested{false};
 }
 
 void update_input(Keyboard::Keys presses, bool focus_lost) {
-    const uint8_t* key = SDL_GetKeyboardState(nullptr);
-    Keyboard::Keys held = 0;
-    for (const auto& binding : bindings) {
-        if (key[binding.scan]) held |= binding.key;
-    }
+    const auto held = keyboard_options.held(SDL_GetKeyboardState(nullptr));
     buck::ControllerState next;
     auto button = [&](bool down, uint16_t mask) { if (down) next.buttons |= mask; };
     if (controller && SDL_GameControllerGetAttached(controller)) {
@@ -70,37 +65,67 @@ void update_input(Keyboard::Keys presses, bool focus_lost) {
             SDL_GameControllerRumble(controller, strength, strength, 100);
         }
     }
-    const bool focused = window && SDL_GetKeyboardFocus() == window;
+    const bool focused = !keyboard_options.open() && window && SDL_GetKeyboardFocus() == window;
     std::lock_guard lock(input_mutex);
     if (focus_lost) input.submit(0, 0, next, false);
     input.submit(held, presses, next, focused);
 }
 
+void drain_audio_stream() {
+    const int available = SDL_AudioStreamAvailable(audio_stream);
+    if (available < 0) fail_sdl("Checking native audio stream");
+    if (!available) return;
+    audio_output.resize(available);
+    const int received = SDL_AudioStreamGet(audio_stream, audio_output.data(), available);
+    if (received < 0 || (received && SDL_QueueAudio(audio_device, audio_output.data(), received) < 0))
+        fail_sdl("Queuing native audio");
+}
+
 void audio_frequency(uint32_t frequency) {
     std::lock_guard lock(audio_mutex);
-    if (audio_stream) SDL_FreeAudioStream(audio_stream);
+    // A repeated DAC rate is not a discontinuity: preserve the resampler's tail.
+    if (audio_stream && frequency == input_frequency) return;
+    if (audio_stream) {
+        if (SDL_AudioStreamFlush(audio_stream) < 0) fail_sdl("Flushing native audio stream");
+        drain_audio_stream();
+        SDL_FreeAudioStream(audio_stream);
+    }
     input_frequency = frequency;
-    audio_stream = SDL_NewAudioStream(AUDIO_S16SYS, 2, frequency, AUDIO_S16SYS, 2, 48000);
+    audio_stream = SDL_NewAudioStream(AUDIO_S16SYS, 2, frequency, AUDIO_S16SYS, 2, audio_output_rate);
     if (!audio_stream) fail_sdl("Creating native audio stream");
 }
+
 void audio_samples(int16_t* data, size_t count) {
     std::lock_guard lock(audio_mutex);
     if (count & 1) throw std::runtime_error("Native audio buffer has an incomplete stereo frame");
-    std::vector<int16_t> swapped(count);
+    if (!count) return;
+    // The OS consumes samples in bursts. After a genuine underrun, refill the
+    // reserve before playing again rather than alternating tiny bursts and silence.
+    if (audio_playing && SDL_GetQueuedAudioSize(audio_device) == 0) {
+        SDL_PauseAudioDevice(audio_device, 1);
+        audio_playing = false;
+    }
+    audio_swapped.resize(count);
     // Game RAM stores pairs of halfwords in reverse order on little-endian hosts.
-    for (size_t i = 0; i < count; i += 2) { swapped[i] = data[i + 1]; swapped[i + 1] = data[i]; }
-    if (SDL_AudioStreamPut(audio_stream, swapped.data(), int(count * sizeof(int16_t))) < 0) fail_sdl("Converting native audio");
-    int available = SDL_AudioStreamAvailable(audio_stream);
-    if (available < 0) fail_sdl("Checking native audio stream");
-    if (available) {
-        std::vector<uint8_t> output(available);
-        int received = SDL_AudioStreamGet(audio_stream, output.data(), available);
-        if (received < 0 || SDL_QueueAudio(audio_device, output.data(), received) < 0) fail_sdl("Queuing native audio");
+    for (size_t i = 0; i < count; i += 2) {
+        audio_swapped[i] = data[i + 1];
+        audio_swapped[i + 1] = data[i];
+    }
+    if (SDL_AudioStreamPut(audio_stream, audio_swapped.data(), int(count * sizeof(int16_t))) < 0)
+        fail_sdl("Converting native audio");
+    drain_audio_stream();
+    if (!audio_playing && SDL_GetQueuedAudioSize(audio_device) / stereo_frame_bytes >= audio_preroll_frames) {
+        SDL_PauseAudioDevice(audio_device, 0);
+        audio_playing = true;
     }
 }
+
 size_t audio_remaining() {
     std::lock_guard lock(audio_mutex);
-    return size_t(SDL_GetQueuedAudioSize(audio_device) / 4) * input_frequency / 48000;
+    const uint32_t queued = SDL_GetQueuedAudioSize(audio_device) / stereo_frame_bytes;
+    // The SDL reserve covers host scheduling jitter; it is not pending N64 DMA.
+    // Counting it would tell the game's audio engine to generate fewer samples.
+    return size_t(queued - std::min(queued, audio_preroll_frames)) * input_frequency / audio_output_rate;
 }
 }
 
@@ -108,11 +133,15 @@ void buck_configure_player(recomp::Configuration& config) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) < 0) fail_sdl("Starting SDL");
     std::atexit(SDL_Quit);
+    keyboard_options.load();
     SDL_AudioSpec wanted{};
-    wanted.freq = 48000; wanted.format = AUDIO_S16SYS; wanted.channels = 2; wanted.samples = 1024;
-    audio_device = SDL_OpenAudioDevice(nullptr, 0, &wanted, nullptr, 0);
+    wanted.freq = audio_output_rate; wanted.format = AUDIO_S16SYS; wanted.channels = 2; wanted.samples = 512;
+    SDL_AudioSpec obtained{};
+    audio_device = SDL_OpenAudioDevice(nullptr, 0, &wanted, &obtained, 0);
     if (!audio_device) fail_sdl("Opening audio output");
-    SDL_PauseAudioDevice(audio_device, 0);
+    // SDL opens paused. Prime at least ~43 ms, or two device periods for a
+    // backend with a larger buffer, before unpausing.
+    audio_preroll_frames = std::max(2048u, 2u * obtained.samples);
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
         if (SDL_IsGameController(i)) { controller = SDL_GameControllerOpen(i); if (controller) break; }
     }
@@ -134,7 +163,8 @@ void buck_configure_player(recomp::Configuration& config) {
 #ifndef _WIN32
         flags |= SDL_WINDOW_VULKAN;
 #endif
-        window = SDL_CreateWindow("Buck Bumble · Native reconstruction", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720, flags);
+        const auto title = std::string("Buck Bumble  v") + buck::build_version + "  |  F1 Options";
+        window = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720, flags);
         if (!window) fail_sdl("Creating native game window");
 #ifdef _WIN32
         SDL_SysWMinfo info{}; SDL_VERSION(&info.version);
@@ -150,6 +180,11 @@ void buck_configure_player(recomp::Configuration& config) {
         bool focus_lost = false;
         const auto window_id = SDL_GetWindowID(window);
         while (SDL_PollEvent(&event)) {
+            if (keyboard_options.event(event, window)) {
+                presses = 0;
+                focus_lost = true;
+                continue;
+            }
             if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) ultramodern::quit();
             if (event.type == SDL_WINDOWEVENT && event.window.windowID == window_id &&
                 event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
@@ -159,14 +194,12 @@ void buck_configure_player(recomp::Configuration& config) {
             // SDL's final held-key snapshot misses a tap that starts and ends
             // between polls. Latch key-down edges until the virtual pad is read.
             if (event.type == SDL_KEYDOWN && event.key.windowID == window_id && !event.key.repeat) {
-                for (const auto& binding : bindings) {
-                    if (event.key.keysym.scancode == binding.scan) presses |= binding.key;
-                }
+                presses |= keyboard_options.action(event.key.keysym.scancode);
             }
         }
         update_input(presses, focus_lost);
         static bool launched = false;
         if (!launched) { launched = true; recomp::start_game(u8"buck-bumble-usa", ""); }
     };
-    std::puts("Native controls: WASD stick; J A; K B; Space Z; Enter Start; Q/E shoulders; arrows C; Esc close.");
+    std::puts("Native controls: WASD stick; J A; K B; Space Z; Enter Start; Q/E shoulders; arrows C; F1 keyboard options; Esc close.");
 }
