@@ -1,6 +1,7 @@
 #include <ultramodern/input.hpp>
 #include <ultramodern/ultra64.h>
 #include "recomp.h"
+#include "../host/keyboard_controller.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +14,7 @@ extern "C" void osDpSetNextBuffer_recomp(uint8_t*, recomp_context*);
 
 namespace {
 bool connected = true;
+buck::KeyboardController keyboard;
 void check(bool condition, const char* message) {
     if (!condition) { std::fprintf(stderr, "%s\n", message); std::exit(1); }
 }
@@ -27,11 +29,11 @@ int main(int argc, char** argv) {
     ultramodern::input::callbacks_t callbacks{};
     callbacks.get_connected_device_info = [](int port) {
         using namespace ultramodern::input;
-        return connected_device_info_t{port == 0 && connected ? Device::Controller : Device::None, Pak::None};
+        return connected_device_info_t{keyboard.connected(port) && connected ? Device::Controller : Device::None, Pak::None};
     };
     callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) {
         if (port || !connected) return false;
-        *buttons = 0x9000; *x = *y = 0; return true;
+        return keyboard.read(port, buttons, x, y);
     };
     ultramodern::input::set_callbacks(callbacks);
     std::vector<uint8_t> ram(0x800000, 0xCD);
@@ -46,6 +48,10 @@ int main(int argc, char** argv) {
         "Controller reset did not return the connected host device");
     for (int port = 1; port < 4; ++port) check(status[port].err_no == 8, "Absent controller reset status was lost");
     context.r4 = pad_address;
+    using Key = buck::KeyboardController;
+    // Tap A and Start between two game reads. Neither is currently held.
+    keyboard.submit(0, Key::A | Key::Start, {}, true);
+    keyboard.submit(Key::Up | Key::Right, 0, {}, true);
     osContGetReadData_recomp(ram.data(), &context);
     uint8_t* rdram = ram.data();
     check(uint16_t(MEM_H(0, pad_address)) == 0x9000 && MEM_B(4, pad_address) == 0,
@@ -54,6 +60,19 @@ int main(int argc, char** argv) {
         check(MEM_B(port * 6 + 4, pad_address) == 8, "Absent controller read error was not written");
         check(uint16_t(MEM_H(port * 6, pad_address)) == 0xCDCD, "Absent controller button data was overwritten");
     }
+    check(int8_t(MEM_B(2, pad_address)) > 0 && int8_t(MEM_B(3, pad_address)) > 0,
+        "Keyboard did not move both analog-stick axes through the game ABI");
+    osContGetReadData_recomp(ram.data(), &context);
+    check(uint16_t(MEM_H(0, pad_address)) == 0, "A completed keyboard tap repeated");
+    keyboard.submit(Key::B, Key::Start, {}, true);
+    keyboard.submit(0, 0, {}, false);
+    osContGetReadData_recomp(ram.data(), &context);
+    check(uint16_t(MEM_H(0, pad_address)) == 0 && MEM_B(2, pad_address) == 0 && MEM_B(3, pad_address) == 0,
+        "Unfocused keyboard left a stuck button or stick");
+    keyboard.submit(Key::A, 0, {0x4000, -0.5f, 0}, true);
+    osContGetReadData_recomp(ram.data(), &context);
+    check(uint16_t(MEM_H(0, pad_address)) == 0xC000 && int8_t(MEM_B(2, pad_address)) < 0,
+        "Physical gamepad input did not coexist with the virtual keyboard pad");
     connected = false;
     osContGetReadData_recomp(ram.data(), &context);
     check(MEM_B(4, pad_address) == 8, "Disconnected controller retained a successful read status");

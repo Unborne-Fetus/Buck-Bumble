@@ -1,4 +1,5 @@
 #include "player.hpp"
+#include "keyboard_controller.hpp"
 #include "renderer.hpp"
 #include "pak_storage.hpp"
 #include <SDL.h>
@@ -21,7 +22,18 @@ SDL_AudioDeviceID audio_device = 0;
 SDL_AudioStream* audio_stream = nullptr;
 std::mutex audio_mutex, input_mutex;
 uint32_t input_frequency = 48000;
-struct Input { uint16_t buttons = 0; float x = 0, y = 0; } input;
+using Keyboard = buck::KeyboardController;
+Keyboard input;
+struct KeyBinding { SDL_Scancode scan; Keyboard::Key key; };
+constexpr KeyBinding bindings[] = {
+    {SDL_SCANCODE_J, Keyboard::A}, {SDL_SCANCODE_K, Keyboard::B},
+    {SDL_SCANCODE_SPACE, Keyboard::Z}, {SDL_SCANCODE_RETURN, Keyboard::Start},
+    {SDL_SCANCODE_KP_ENTER, Keyboard::Start}, {SDL_SCANCODE_Q, Keyboard::L}, {SDL_SCANCODE_E, Keyboard::R},
+    {SDL_SCANCODE_UP, Keyboard::CUp}, {SDL_SCANCODE_DOWN, Keyboard::CDown},
+    {SDL_SCANCODE_LEFT, Keyboard::CLeft}, {SDL_SCANCODE_RIGHT, Keyboard::CRight},
+    {SDL_SCANCODE_A, Keyboard::Left}, {SDL_SCANCODE_D, Keyboard::Right},
+    {SDL_SCANCODE_W, Keyboard::Up}, {SDL_SCANCODE_S, Keyboard::Down},
+};
 std::atomic_bool rumble_available{false}, rumble_requested{false};
 
 [[noreturn]] void fail_sdl(const char* operation) {
@@ -29,17 +41,14 @@ std::atomic_bool rumble_available{false}, rumble_requested{false};
     std::quick_exit(2);
 }
 
-void update_input() {
+void update_input(Keyboard::Keys presses, bool focus_lost) {
     const uint8_t* key = SDL_GetKeyboardState(nullptr);
-    Input next;
-    next.x = float(key[SDL_SCANCODE_D]) - float(key[SDL_SCANCODE_A]);
-    next.y = float(key[SDL_SCANCODE_W]) - float(key[SDL_SCANCODE_S]);
+    Keyboard::Keys held = 0;
+    for (const auto& binding : bindings) {
+        if (key[binding.scan]) held |= binding.key;
+    }
+    buck::ControllerState next;
     auto button = [&](bool down, uint16_t mask) { if (down) next.buttons |= mask; };
-    button(key[SDL_SCANCODE_J], 0x8000); button(key[SDL_SCANCODE_K], 0x4000);
-    button(key[SDL_SCANCODE_SPACE], 0x2000); button(key[SDL_SCANCODE_RETURN], 0x1000);
-    button(key[SDL_SCANCODE_Q], 0x20); button(key[SDL_SCANCODE_E], 0x10);
-    button(key[SDL_SCANCODE_UP], 8); button(key[SDL_SCANCODE_DOWN], 4);
-    button(key[SDL_SCANCODE_LEFT], 2); button(key[SDL_SCANCODE_RIGHT], 1);
     if (controller && SDL_GameControllerGetAttached(controller)) {
         auto axis = [&](SDL_GameControllerAxis a) {
             float value = SDL_GameControllerGetAxis(controller, a) / 32767.0f;
@@ -61,10 +70,10 @@ void update_input() {
             SDL_GameControllerRumble(controller, strength, strength, 100);
         }
     }
-    float magnitude = std::hypot(next.x, next.y);
-    if (magnitude > 1) { next.x /= magnitude; next.y /= magnitude; }
+    const bool focused = window && SDL_GetKeyboardFocus() == window;
     std::lock_guard lock(input_mutex);
-    input = next;
+    if (focus_lost) input.submit(0, 0, next, false);
+    input.submit(held, presses, next, focused);
 }
 
 void audio_frequency(uint32_t frequency) {
@@ -111,14 +120,13 @@ void buck_configure_player(recomp::Configuration& config) {
     config.renderer_callbacks.create_render_context = buck_create_renderer;
     config.audio_callbacks = { audio_samples, audio_remaining, audio_frequency };
     config.input_callbacks.get_input = [](int port, uint16_t* buttons, float* x, float* y) {
-        if (port != 0) return false;
         std::lock_guard lock(input_mutex);
-        *buttons = input.buttons; *x = input.x; *y = input.y; return true;
+        return input.read(port, buttons, x, y);
     };
     config.input_callbacks.get_connected_device_info = [](int port) {
         using namespace ultramodern::input;
-        return connected_device_info_t{port == 0 ? Device::Controller : Device::None,
-            port == 0 && buck::pak_available() ? Pak::ControllerPak : Pak::None};
+        return connected_device_info_t{Keyboard::connected(port) ? Device::Controller : Device::None,
+            Keyboard::connected(port) && buck::pak_available() ? Pak::ControllerPak : Pak::None};
     };
     config.input_callbacks.set_rumble = [](int port, bool on) { if (port == 0) rumble_requested = on; };
     config.gfx_callbacks.create_window = [](void*) -> ultramodern::renderer::WindowHandle {
@@ -138,10 +146,25 @@ void buck_configure_player(recomp::Configuration& config) {
     };
     config.gfx_callbacks.update_gfx = [](void*) {
         SDL_Event event;
+        Keyboard::Keys presses = 0;
+        bool focus_lost = false;
+        const auto window_id = SDL_GetWindowID(window);
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) ultramodern::quit();
+            if (event.type == SDL_WINDOWEVENT && event.window.windowID == window_id &&
+                event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                presses = 0;
+                focus_lost = true;
+            }
+            // SDL's final held-key snapshot misses a tap that starts and ends
+            // between polls. Latch key-down edges until the virtual pad is read.
+            if (event.type == SDL_KEYDOWN && event.key.windowID == window_id && !event.key.repeat) {
+                for (const auto& binding : bindings) {
+                    if (event.key.keysym.scancode == binding.scan) presses |= binding.key;
+                }
+            }
         }
-        update_input();
+        update_input(presses, focus_lost);
         static bool launched = false;
         if (!launched) { launched = true; recomp::start_game(u8"buck-bumble-usa", ""); }
     };
