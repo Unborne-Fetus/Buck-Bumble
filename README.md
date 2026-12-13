@@ -88,6 +88,21 @@ Windows CI uses Clang and Ninja in a Visual Studio developer environment and
 packages `buck_bumble.exe` with SDL2 and compiler DLLs. Download the
 `Buck-Bumble-Native-Experimental-Windows` artifact from a successful workflow
 run, extract the whole archive, and pass the ROM path to the executable.
+
+[Download the verified Windows build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/runs/49038527083/artifacts/16644207473).
+The ZIP contains the native player, DLLs and notices; it does not contain the ROM.
+The current player reads your own USA revision for assets and fixed data.
+
+In PowerShell, use the full path to the extracted executable:
+
+```powershell
+& "C:\path\to\extracted\buck_bumble.exe" "C:\path\to\Buck Bumble (USA).z64"
+```
+
+Alternatively, open PowerShell in the extracted player folder and use
+`.\buck_bumble.exe "C:\path\to\Buck Bumble (USA).z64"`. Keep `SDL2.dll`, `dxcompiler.dll` and
+`dxil.dll` beside the executable.
+
 Linux builds need SDL2 and D-Bus development headers, plus a Vulkan driver.
 Both runtime and renderer sources are fetched at pinned revisions.
 
