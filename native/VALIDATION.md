@@ -10,8 +10,8 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
 
 - The translated game library and the native research host compile and link.
 - The experimental SDL player links with RT64 and starts using software Vulkan.
-  The original controller-pak warning renders and accepts the A button, followed
-  by the publisher logos, original story introduction and title menu. Starting
+  The native Controller Pak is detected automatically, followed by the publisher
+  logos, original story introduction and title menu. Starting
   a one-player game reaches Mission 1, "Shock Strike," with its briefing, 3D
   world and HUD. Keyboard input moves Buck and turns the camera.
 - The game's audio DSP program is statically compiled C++, including all 14
@@ -36,7 +36,9 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
   Duplicate allocation and unaligned writes return their original PFS errors.
 - With a fresh native save profile, the actual game creates its Buck Bumble
   file and proceeds directly into the publisher logos. The previous missing
-  Controller Pak warning is absent.
+  Controller Pak warning is absent. A full process restart reuses the same save
+  file without a warning. Windows and Linux CI pass the native storage and
+  original PFS save/reopen/load tests.
 
 These comparisons establish equivalence to the literal translations for the
 tested inputs. They do not establish that all translated instructions, function
@@ -61,8 +63,8 @@ asset reader, preserving original big-endian values and bank relocation. The
 trace passes audio initialization and enters game startup. Native controller
 and rumble services replace the identified serial-interface routines. Additional
 indirect callbacks and a merged scheduler entry were recovered while tracing
-this path. The experimental player renders the original controller-pak prompt.
-A accepts that prompt and the current build continues through publisher logos
+this path. Native file-backed Controller Pak storage now lets the experimental
+player proceed directly through publisher logos
 into the story introduction, title menu and first mission. A previously observed
 black transition did not reproduce after restarting with the freshly linked
 player. Movement and camera input were exercised in Mission 1; mission completion

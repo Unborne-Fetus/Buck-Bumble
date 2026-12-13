@@ -95,8 +95,8 @@ packages `buck_bumble.exe` with SDL2 and compiler DLLs. Download the
 run and extract the whole archive. Double-click `buck_bumble.exe`; no ROM
 selection, installation or command-line argument is needed.
 
-[Download the standalone Windows ZIP](https://github.com/Unborne-Fetus/Buck-Bumble/releases/download/native-standalone-0.3.0-alpha1/Buck-Bumble-Native-Standalone-Windows.zip)
-from the [experimental release](https://github.com/Unborne-Fetus/Buck-Bumble/releases/tag/native-standalone-0.3.0-alpha1).
+[Download the standalone Windows ZIP](https://github.com/Unborne-Fetus/Buck-Bumble/releases/download/native-standalone-0.3.0-alpha2/Buck-Bumble-Native-Standalone-Windows.zip)
+from the [experimental release with native progress saving](https://github.com/Unborne-Fetus/Buck-Bumble/releases/tag/native-standalone-0.3.0-alpha2).
 Newer development builds are available in [Actions on main](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/native.yml).
 The ZIP contains the player, DLLs, native asset pack and notices. It does not
 contain a `.z64` cartridge image.
