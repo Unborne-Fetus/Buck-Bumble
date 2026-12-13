@@ -2,3 +2,5 @@
 native/recompiled/* linguist-generated=true -whitespace
 native/rsp/audio.cpp linguist-generated=true -whitespace
 native/third_party/* linguist-vendored=true -whitespace
+native/assets/*.bba binary
+native/toolchain/*.patch -whitespace

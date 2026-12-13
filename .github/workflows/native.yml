@@ -29,12 +29,23 @@ jobs:
         run: cmake --build build/native --config Release --parallel 3
       - name: Compare reconstructed source with translated originals
         run: ctest --test-dir build/native -C Release --output-on-failure
+      - name: Boot compiled game and audio without a ROM
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess, tempfile
+          build = Path('build/native').resolve()
+          executable = build / ('Release/buck_native_probe.exe' if (build / 'Release').is_dir() else 'buck_native_probe')
+          with tempfile.TemporaryDirectory() as directory:
+              subprocess.run([str(executable)], cwd=directory, check=True, timeout=20)
       - uses: actions/upload-artifact@v4
         with:
           name: Buck-Bumble-Native-Research-${{ matrix.os }}
           path: |
             build/native/Release/buck_native_probe.exe
             build/native/buck_native_probe
+            build/native/Release/assets/
+            build/native/assets/
           if-no-files-found: error
   player:
     name: Experimental Windows player
@@ -55,17 +66,20 @@ jobs:
       - name: Configure native player with Clang
         run: cmake -S . -B build/player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Build game, renderer and compiled audio DSP
-        run: cmake --build build/player --target buck_bumble buck_native_tests buck_platform_tests --parallel 3
+        run: cmake --build build/player --target buck_bumble buck_native_tests buck_platform_tests buck_asset_tests --parallel 3
       - name: Verify reconstructed routines
         run: ctest --test-dir build/player --output-on-failure
       - name: Verify executable and runtime DLLs load
         shell: python
         run: |
           from pathlib import Path
-          import subprocess
+          import subprocess, tempfile
           executable = Path('build/player/buck_bumble.exe').resolve()
-          result = subprocess.run([str(executable)], capture_output=True, text=True)
-          assert result.returncode == 1 and 'Usage:' in result.stderr, result
+          result = subprocess.run([str(executable), '--help'], capture_output=True, text=True)
+          assert result.returncode == 0 and 'Usage:' in result.stderr, result
+          with tempfile.TemporaryDirectory() as directory:
+              result = subprocess.run([str(executable), '--verify-assets'], cwd=directory, capture_output=True, text=True)
+              assert result.returncode == 0 and 'no ROM is required' in result.stdout, result
       - name: Package experimental native player
         run: python native/tools/package_player.py --build build/player --output build/Buck-Bumble-Native-Experimental
       - uses: actions/upload-artifact@v4

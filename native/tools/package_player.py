@@ -18,6 +18,11 @@ def main():
     if not executable:
         parser.error('Build the native player before packaging it.')
     shutil.copy2(executable, output / executable.name)
+    assets = executable.parent / 'assets/buck-usa.bba'
+    if not assets.is_file():
+        parser.error('The native asset pack is missing; rebuild the player before packaging it.')
+    (output / 'assets').mkdir(exist_ok=True)
+    shutil.copy2(assets, output / 'assets/buck-usa.bba')
     if executable.suffix == '.exe':
         for name in ['SDL2.dll', 'dxcompiler.dll', 'dxil.dll']:
             source = executable.parent / name

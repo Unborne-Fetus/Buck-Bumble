@@ -1,0 +1,38 @@
+diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
+index a4cf7e8..150fa36 100644
+--- a/librecomp/include/librecomp/game.hpp
++++ b/librecomp/include/librecomp/game.hpp
+@@ -38,6 +38,10 @@ namespace recomp {
+ 
+         void (*on_init_callback)(uint8_t* rdram, recomp_context* context) = nullptr;
+ 
++        // Native ports may supply extracted data without a cartridge file.
++        // The callback installs its data with set_rom_contents before init.
++        bool (*load_data_callback)() = nullptr;
++
+         std::u8string stored_filename() const;
+     };
+     struct Version {
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index 850689d..c94fc78 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -195,6 +195,7 @@ bool write_file(const std::filesystem::path& path, const std::vector<uint8_t>& d
+ }
+ 
+ bool check_stored_rom(const recomp::GameEntry& game_entry) {
++    if (game_entry.load_data_callback) return true;
+     std::vector stored_rom_data = read_file(config_path / game_entry.stored_filename());
+ 
+     if (!check_hash(stored_rom_data, game_entry.rom_hash)) {
+@@ -226,7 +227,9 @@ bool recomp::load_stored_rom(const std::u8string& game_id) {
+     if (find_it == game_roms.end()) {
+         return false;
+     }
+-    
++
++    if (find_it->second.load_data_callback) return find_it->second.load_data_callback();
++
+     std::vector<uint8_t> stored_rom_data = read_file(config_path / find_it->second.stored_filename());
+ 
+     if (!check_hash(stored_rom_data, find_it->second.rom_hash)) {

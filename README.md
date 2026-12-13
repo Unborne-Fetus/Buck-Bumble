@@ -11,6 +11,11 @@ original startup, title menu and Mission 1. Keyboard movement and camera turning
 work in that mission. Mission completion, later levels, saving and Windows
 gameplay remain unvalidated. The audio DSP is also compiled C++.
 
+**The native download runs without a ROM.** Extract the entire download and
+launch `buck_bumble.exe`. Its `assets/buck-usa.bba` contains the extracted game
+data; the cartridge header, reviewed CPU functions and compiled audio program
+are omitted. See [the asset format](native/assets/README.md).
+
 The native build does not use the previous EmulatorJS/Mupen runtime. Its source
 is archived under `legacy/emulated-player/` and is excluded from builds and
 deployments. There is no emulation fallback.
@@ -58,14 +63,14 @@ implementation can replace it without rewriting unrelated generated code.
 ```sh
 cmake -S . -B build/host -DBUCK_BUILD_HOST=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/host --target buck_native_probe --config Release -j 3
-./build/host/buck_native_probe '/path/Buck Bumble (USA).z64'
+./build/host/buck_native_probe
 ```
 
 This fetches the pinned N64ModernRuntime sources for host threads, queues,
-timers and cartridge asset reads. An existing checkout can be supplied with
+timers and native asset reads. An existing checkout can be supplied with
 `-DBUCK_RUNTIME_SOURCE_DIR=/path/N64ModernRuntime`.
 The build applies the checked-in runtime patch for controller reset/disconnect
-status and an explicit diagnostic for unsupported direct raw RDP submission.
+status, native data loading and an explicit diagnostic for unsupported direct raw RDP submission.
 
 The probe executes statically compiled C and the compiled audio DSP. It
 succeeds only after graphics submission and a completed audio task. Its
@@ -81,27 +86,34 @@ interpreter. This is an experimental build with the startup limitation above.
 ```sh
 cmake -S . -B build/player -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/player --target buck_bumble --config Release -j 3
-./build/player/buck_bumble '/path/Buck Bumble (USA).z64'
+./build/player/buck_bumble
 ```
 
 Windows CI uses Clang and Ninja in a Visual Studio developer environment and
 packages `buck_bumble.exe` with SDL2 and compiler DLLs. Download the
 `Buck-Bumble-Native-Experimental-Windows` artifact from a successful workflow
-run, extract the whole archive, and pass the ROM path to the executable.
+run and extract the whole archive. Double-click `buck_bumble.exe`; no ROM
+selection, installation or command-line argument is needed.
 
-[Download the verified Windows build](https://github.com/Unborne-Fetus/Buck-Bumble/actions/runs/49038527083/artifacts/16644207473).
-The ZIP contains the native player, DLLs and notices; it does not contain the ROM.
-The current player reads your own USA revision for assets and fixed data.
+[Windows builds on main](https://github.com/Unborne-Fetus/Buck-Bumble/actions/workflows/native.yml).
+Use the `Buck-Bumble-Native-Experimental-Windows` artifact from a successful run.
+The ZIP contains the player, DLLs, native asset pack and notices. It does not
+contain a `.z64` cartridge image.
 
 In PowerShell, use the full path to the extracted executable:
 
 ```powershell
-& "C:\path\to\extracted\buck_bumble.exe" "C:\path\to\Buck Bumble (USA).z64"
+& "C:\path\to\extracted\buck_bumble.exe"
 ```
 
 Alternatively, open PowerShell in the extracted player folder and use
-`.\buck_bumble.exe "C:\path\to\Buck Bumble (USA).z64"`. Keep `SDL2.dll`, `dxcompiler.dll` and
-`dxil.dll` beside the executable.
+`.\buck_bumble.exe`. Keep `SDL2.dll`, `dxcompiler.dll`, `dxil.dll` and the
+`assets` folder beside the executable. The player locates assets relative to
+the executable, independently of the terminal's current folder.
+
+`buck_bumble.exe --verify-assets` validates the bundled data without opening
+a window. Developers can use `--assets /path/buck-usa.bba` to select another
+copy of the matching native asset pack.
 
 Linux builds need SDL2 and D-Bus development headers, plus a Vulkan driver.
 Both runtime and renderer sources are fetched at pinned revisions.
@@ -128,8 +140,15 @@ Activate the virtual environment in the usual way on Windows. Pass
 goes to `.cache/native-regenerated/`, leaving checked-in edits intact. Review
 the diff before copying regenerated files into `native/recompiled/`.
 
-The ROM supplies assets and fixed data at runtime. No ROM is included in Git or
-public build artifacts. The reviewed function manifest and explicit exclusions
+The ROM is needed only to reproduce the reverse-engineering export. Regenerate
+the checked-in native pack with:
+
+```sh
+python native/tools/extract_assets.py '/path/Buck Bumble (USA).z64'
+```
+
+Players and normal source builds use the checked-in asset pack. No ROM is
+included in Git or public build artifacts. The reviewed function manifest and explicit exclusions
 make regeneration fail on new translation errors instead of silently dropping
 code or replacing instructions with NOPs.
 

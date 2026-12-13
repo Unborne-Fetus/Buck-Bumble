@@ -14,7 +14,8 @@
 Source and build instructions: https://github.com/Unborne-Fetus/Buck-Bumble
 
 The original Buck Bumble game code and assets retain their ownership. The
-cartridge is not included in the native package; the player reads the user's
-verified USA revision for assets and fixed data. Project-authored adapters and
+cartridge is not included in the native package. Extracted game assets and fixed
+data are bundled in the native asset pack, with reviewed CPU code omitted.
+Project-authored adapters and
 tools use the root GPL license. Native game CPU and audio DSP code is compiled
 ahead of time; there is no game CPU emulator in the active player.

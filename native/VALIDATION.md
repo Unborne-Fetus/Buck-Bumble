@@ -23,8 +23,10 @@ GCC/G++ 14.2.0, CMake 4.5.1, Ninja 1.13.2, x86-64 Linux:
 - CTest compares the readable replacements with separately compiled literal
   translations: 4,096 packed curve records and 32,768 heap allocations, including
   zero durations, alignment, exhaustion, and unsigned wraparound.
-- Seven Python checks validate ROM normalization/header integrity and the
+- Ten Python checks validate ROM normalization/header integrity and the
   reviewed function manifest, exclusions, source coverage and overlap rejection.
+  They also verify the native pack checksum and absence of the omitted program
+  ranges. Native pack tests cover decoding, corrupted bytes and missing files.
 - Native controller tests check reset status, connected/absent input, disconnect
   errors, disabled channels and bounds through the original game ABI.
 
@@ -34,10 +36,11 @@ boundaries or gameplay paths match the original hardware.
 
 ## Native boot trace
 
-The headless host validates the uploaded USA revision and starts the original
+The headless host validates the bundled native data and starts the original
 game's compiled boot code. Native threads 1 (idle), 6 (loader) and 4 (scheduler)
 and 3 (audio) are created. The original loader copies the fixed game bank and asset data from
-the cartridge. SDK calls for queues, threads, DMA, controllers, AI, SP tasks and VI buffer
+the extracted data address space. Reviewed CPU bytes are zero in this data;
+their compiled C implementations supply execution. SDK calls for queues, threads, DMA, controllers, AI, SP tasks and VI buffer
 updates are bound to host implementations.
 
 The hardware entry's terminal BREAK is omitted after the native thread handoff;
@@ -66,14 +69,14 @@ exits explicitly in release builds. The tested path uses display-list tasks.
 Run the current trace with:
 
 ```sh
-./build/native/buck_native_probe '/path/Buck Bumble (USA).z64'
+./build/native/buck_native_probe
 ```
 
 The probe fails on an unresolved function, memory fault, missing RSP task
 handler or eight-second timeout. It succeeds only after both a display-list
 submission and a completed native DSP task. That headless result alone does not
-verify a rendered frame. No ROM is required by
-the public CI build, and no ROM-dependent boot success is asserted there.
+verify a rendered frame. No ROM is required by the build or launcher. CI runs
+this probe from an empty working directory with the bundled pack.
 
 ## Remaining release blockers
 
@@ -87,5 +90,6 @@ the public CI build, and no ROM-dependent boot success is asserted there.
 
 The native workflow builds research probes and an experimental Windows player.
 The player is not a validated playable release. Windows runtime loading is
-checked in CI without cartridge data; ROM-dependent startup and gameplay are
-not asserted there. A native web target is not implemented.
+checked in CI, including locating and validating the pack from an unrelated
+working directory. Headless startup uses the extracted assets on both platforms;
+Windows windowed gameplay remains unvalidated. A native web target is not implemented.

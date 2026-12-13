@@ -69,13 +69,11 @@ if(BUCK_BUILD_HOST)
       GIT_TAG e4342ae030a9d94aa97a81aafd3368ed7daa74df
       GIT_SUBMODULES_RECURSE TRUE
       PATCH_COMMAND "${CMAKE_COMMAND}" "-DBUCK_RUNTIME_SOURCE=<SOURCE_DIR>"
-        "-DBUCK_RUNTIME_PATCH=${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/runtime-controller.patch"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-runtime.cmake")
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-all-runtime.cmake")
     FetchContent_MakeAvailable(buck_runtime)
   else()
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DBUCK_RUNTIME_SOURCE=${BUCK_RUNTIME_SOURCE_DIR}"
-      "-DBUCK_RUNTIME_PATCH=${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/runtime-controller.patch"
-      -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-runtime.cmake"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/patch-all-runtime.cmake"
       COMMAND_ERROR_IS_FATAL ANY)
     add_subdirectory("${BUCK_RUNTIME_SOURCE_DIR}" runtime EXCLUDE_FROM_ALL)
   endif()
@@ -89,10 +87,22 @@ if(BUCK_BUILD_HOST)
     endforeach()
   endif()
   find_package(Threads REQUIRED)
+  add_library(buck_assets STATIC native/host/asset_pack.cpp)
+  target_include_directories(buck_assets PUBLIC native/include)
+  function(buck_bundle_assets target)
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${target}>/assets"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/native/assets/buck-usa.bba" "$<TARGET_FILE_DIR:${target}>/assets/buck-usa.bba")
+  endfunction()
   add_executable(buck_native_probe native/host/main.cpp native/host/cartridge.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
-  target_link_libraries(buck_native_probe PRIVATE buck_game librecomp ultramodern Threads::Threads)
+  target_link_libraries(buck_native_probe PRIVATE buck_game buck_assets librecomp ultramodern Threads::Threads)
+  buck_bundle_assets(buck_native_probe)
   target_include_directories(buck_native_probe PRIVATE native/recompiled native/include native/third_party)
   if(BUILD_TESTING)
+    add_executable(buck_asset_tests native/tests/assets_test.cpp)
+    target_link_libraries(buck_asset_tests PRIVATE buck_assets)
+    add_test(NAME native_asset_pack COMMAND buck_asset_tests "${CMAKE_CURRENT_SOURCE_DIR}/native/assets/buck-usa.bba")
     add_executable(buck_platform_tests native/tests/platform_test.cpp)
     target_include_directories(buck_platform_tests PRIVATE native/third_party)
     # The SDK and host scheduler have mutual references in their static archives.
@@ -135,7 +145,8 @@ if(BUCK_BUILD_PLAYER)
   endif()
   add_executable(buck_bumble native/host/main.cpp native/host/player.cpp native/host/renderer.cpp
     native/host/cartridge.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
-  target_link_libraries(buck_bumble PRIVATE buck_game librecomp ultramodern Threads::Threads rt64)
+  target_link_libraries(buck_bumble PRIVATE buck_game buck_assets librecomp ultramodern Threads::Threads rt64)
+  buck_bundle_assets(buck_bumble)
   target_compile_definitions(buck_bumble PRIVATE BUCK_RENDER_PLAYER SDL_MAIN_HANDLED)
   target_include_directories(buck_bumble PRIVATE native/recompiled native/include native/third_party
     "${BUCK_RT64_SOURCE_DIR}/src" "${BUCK_RT64_SOURCE_DIR}/src/contrib"

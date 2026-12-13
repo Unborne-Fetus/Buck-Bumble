@@ -13,6 +13,7 @@
 #include <librecomp/overlays.hpp>
 #include "funcs.h"
 #include "audio_rsp.hpp"
+#include "asset_pack.hpp"
 #ifdef BUCK_RENDER_PLAYER
 #include "player.hpp"
 #endif
@@ -20,6 +21,30 @@
 
 static std::atomic_uint display_lists{0};
 static auto started = std::chrono::steady_clock::now();
+static std::vector<uint8_t> native_assets;
+
+static std::filesystem::path executable_directory(const char* argument) {
+#ifdef _WIN32
+    std::wstring path(32768, L'\0');
+    DWORD size = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
+    if (size && size < path.size()) { path.resize(size); return std::filesystem::path(path).parent_path(); }
+#elif defined(__linux__)
+    std::error_code error;
+    auto path = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error) return path.parent_path();
+#endif
+    return std::filesystem::absolute(argument).parent_path();
+}
+
+static std::filesystem::path profile_directory() {
+#ifdef _WIN32
+    if (const char* base = std::getenv("LOCALAPPDATA")) return std::filesystem::path(base) / "BuckBumble";
+#else
+    if (const char* base = std::getenv("XDG_DATA_HOME")) return std::filesystem::path(base) / "buck-bumble";
+    if (const char* base = std::getenv("HOME")) return std::filesystem::path(base) / ".local/share/buck-bumble";
+#endif
+    return std::filesystem::temp_directory_path() / "buck-bumble";
+}
 
 static void native_bootstrap(uint8_t* rdram, recomp_context* context) {
     context->r29 = (int32_t)0x803ffff0;
@@ -76,8 +101,20 @@ int main(int argc, char** argv) {
 #endif
         std::quick_exit(134);
     });
-    if (argc != 2) { std::fprintf(stderr, "Usage: %s <Buck Bumble USA.z64>\n", argv[0]); return 1; }
-    auto profile = std::filesystem::current_path() / ".cache" / "native-probe";
+    auto usage = [&] { std::fprintf(stderr, "Usage: %s [--assets <native pack>] [--verify-assets]\nLaunch without arguments to play using bundled assets.\n", argv[0]); };
+    if (argc == 2 && std::strcmp(argv[1], "--help") == 0) { usage(); return 0; }
+    bool verify_assets = argc == 2 && std::strcmp(argv[1], "--verify-assets") == 0;
+    auto pack_path = executable_directory(argv[0]) / "assets" / "buck-usa.bba";
+    if (argc == 3 && std::strcmp(argv[1], "--assets") == 0) pack_path = argv[2];
+    else if (argc != 1 && !verify_assets) { usage(); return 1; }
+    try {
+        native_assets = buck::read_asset_pack(pack_path);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\nExtract the complete native download, including its assets folder.\n", error.what());
+        return 1;
+    }
+    if (verify_assets) { std::puts("Bundled native assets verified; no ROM is required."); return 0; }
+    auto profile = profile_directory();
     std::filesystem::create_directories(profile);
     recomp::register_config_path(profile);
     recomp::GameEntry game{};
@@ -88,6 +125,10 @@ int main(int argc, char** argv) {
     game.is_enabled = true;
     game.entrypoint_address = (int32_t)0x80010400;
     game.entrypoint = native_bootstrap;
+    game.load_data_callback = [] {
+        recomp::set_rom_contents(std::vector<uint8_t>(native_assets));
+        return true;
+    };
     game.on_init_callback = [](uint8_t*, recomp_context*) {
         // The game loads this fixed code bank with its own PI DMA helper.
         // Compiled functions already exist; register their linked addresses for
@@ -97,9 +138,6 @@ int main(int argc, char** argv) {
     game.save_type = recomp::SaveType::None;
     recomp::register_game(game);
     recomp::overlays::register_overlays({section_table, ARRLEN(section_table), num_sections}, {overlay_sections_by_index, ARRLEN(overlay_sections_by_index)});
-    if (recomp::select_rom(argv[1], game.game_id) != recomp::RomValidationError::Good) {
-        std::fputs("Cartridge does not match the native build's USA revision.\n", stderr); return 1;
-    }
     recomp::Configuration config{};
     config.project_version = {0, 3, 0, "native-research"};
     config.renderer_callbacks.create_render_context = [](uint8_t*, auto, bool) -> std::unique_ptr<ultramodern::renderer::RendererContext> { return std::make_unique<ProbeRenderer>(); };
