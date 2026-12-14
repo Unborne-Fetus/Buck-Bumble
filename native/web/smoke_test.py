@@ -50,6 +50,12 @@ def title_pixels(page):
     reference = 0x3c00fe00ff00ff81ff81ff81ff837f013f01fb81ff81ff01ff007e00000
     return (fingerprint ^ reference).bit_count() <= 12
 
+def mission_pause(words):
+    # The player's gold reticle can intersect the B/R in "Briefing" behind the
+    # transparent menu. Require the distinctive mission-only label while allowing
+    # that observed OCR overlap (for example "REVIEW CERI EE FING").
+    return re.search(r'\bREVIEW[\sA-Z0-9]{0,18}F[I1]N[G6]|\bRESTART\s+MISSION', words)
+
 def ocr(page):
     capture = capture_canvas(page)
     (args.artifacts/'latest.png').write_bytes(capture)
@@ -143,9 +149,9 @@ try:
             # OCR frame must not immediately unpause the menu being inspected.
             for _ in range(3):
                 words = ocr(page)
-                if re.search(r'REVIEW\s+BRIEFING|RESTART\s+MISSION', words): break
+                if mission_pause(words): break
                 page.wait_for_timeout(500)
-            if re.search(r'REVIEW\s+BRIEFING|RESTART\s+MISSION', words): break
+            if mission_pause(words): break
             (args.artifacts/f'pause-attempt-{attempt+1}.png').write_bytes(capture_canvas(page))
             print('Awaiting mission pause:', words.replace('\n',' ')[:180], flush=True)
             page.wait_for_timeout(750)
