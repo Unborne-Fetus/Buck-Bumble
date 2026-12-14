@@ -23,6 +23,11 @@ def main():
         parser.error('The native asset pack is missing; rebuild the player before packaging it.')
     (output / 'assets').mkdir(exist_ok=True)
     shutil.copy2(assets, output / 'assets/buck-usa.bba')
+    outpost = assets.parent / 'outpost-pack'
+    for name in ('paving-ai.png', 'rt64.json'):
+        if not (outpost / name).is_file():
+            parser.error(f'Missing approved Outpost asset: {name}')
+    shutil.copytree(outpost, output / 'assets/outpost-pack', dirs_exist_ok=True)
     if executable.suffix == '.exe':
         for name in ['SDL2.dll', 'dxcompiler.dll', 'dxil.dll']:
             source = executable.parent / name

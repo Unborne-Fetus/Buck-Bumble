@@ -1,0 +1,17 @@
+{
+  "configuration": {
+    "autoPath": "rt64",
+    "configurationVersion": 3,
+    "hashVersion": 5,
+    "defaultOperation": "preload",
+    "defaultShift": "half"
+  },
+  "textures": [
+    {
+      "hashes": {
+        "rt64": "4255434b4f555401"
+      },
+      "path": "paving-ai"
+    }
+  ]
+}

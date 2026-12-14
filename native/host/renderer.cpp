@@ -2,7 +2,10 @@
 #include "hle/rt64_application.h"
 #include "renderer.hpp"
 #include "audio_rsp.hpp"
+#include "render/rt64_texture_cache.h"
+#include <SDL.h>
 #include <algorithm>
+#include <filesystem>
 #include <array>
 #include <cstdio>
 #include <chrono>
@@ -87,7 +90,19 @@ public:
         case RT64::Application::SetupResult::GraphicsAPINotFound: setup_result = SetupResult::GraphicsAPINotFound; break;
         default: setup_result = SetupResult::GraphicsDeviceNotFound; break;
         }
-        if (setup_result != SetupResult::Success) app.reset();
+        if (setup_result != SetupResult::Success) {
+            app.reset();
+        } else if (std::unique_ptr<char, decltype(&SDL_free)> base{SDL_GetBasePath(),SDL_free}; base) {
+            const auto path=std::filesystem::u8path(base.get())/"assets"/"outpost-pack";
+            std::error_code ec;
+            if (std::filesystem::is_directory(path,ec)) {
+                try {
+                    app->textureCache->loadReplacementDirectory(RT64::ReplacementDirectory(path));
+                } catch (const std::exception&) {
+                    std::fputs("Outpost texture unavailable; using the original texture.\n",stderr);
+                }
+            }
+        }
     }
     bool valid() override { return bool(app); }
     bool update_config(const GraphicsConfig& previous, const GraphicsConfig& next) override {

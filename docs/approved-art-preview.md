@@ -9,3 +9,9 @@ an ultrawide aspect ratio does not stretch 3D objects.
 For troubleshooting, set BUCK_LOW_RES=1 before startup to use a lower
 render scale, BUCK_CLASSIC_DISPLAY=1 to restore the stock 4:3 presentation,
 or BUCK_CLASSIC_ART=1 to disable the new meshes without modifying saves.
+
+Alpha 5 adds the approved Outpost paving mix: the original lighting and
+approved paving texture with a restrained raised profile. The model is limited
+to verified floor faces and does not alter collision. Other objects that share
+the original tile retain that tile. This package is the Windows native preview;
+the browser renderer is not modified by it.

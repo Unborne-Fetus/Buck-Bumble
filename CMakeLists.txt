@@ -176,6 +176,12 @@ if(BUCK_BUILD_PLAYER)
   endif()
   add_executable(buck_bumble native/host/main.cpp native/host/player.cpp native/host/renderer.cpp
     native/host/cartridge.cpp native/host/pak.cpp native/host/save_validation.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
+  add_custom_command(TARGET buck_bumble POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+      "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/approved-art/outpost-pack"
+      "$<TARGET_FILE_DIR:buck_bumble>/assets/outpost-pack"
+    VERBATIM)
+
   target_link_libraries(buck_bumble PRIVATE buck_game buck_assets buck_pak_storage librecomp ultramodern Threads::Threads rt64)
   buck_bundle_assets(buck_bumble)
   target_compile_definitions(buck_bumble PRIVATE BUCK_RENDER_PLAYER SDL_MAIN_HANDLED)

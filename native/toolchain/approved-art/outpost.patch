@@ -1,0 +1,65 @@
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -257,6 +257,7 @@
+ #include "buck_approved_hedge_close_prepare.inc"
+ #include "buck_approved_arch_prepare.inc"
+ #include "buck_approved_radar_brick_prepare.inc"
++#include "buck_approved_outpost_prepare.inc"
+ 
+         void buckPrepareApprovedPad(Workload &w) {
+             const char *opt = std::getenv("BUCK_APPROVED_PAD_MESH");
+@@ -1578,6 +1579,7 @@
+         buckPrepareApprovedHedgeClose(workload);
+         buckPrepareApprovedArch(workload);
+         buckPrepareApprovedRadarBrick(workload);
++        buckPrepareOutpostRelief(workload);
+ 
+         // Ensure there's as many GPU tiles as call tiles available in the vector.
+         workload.drawData.gpuTiles.resize(workload.drawData.callTiles.size());
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1516,19 +1516,19 @@
+                     (call.buckApprovedRole==5 && !(foliageMask&2u))) buckApproved=false;
+                 for (unsigned ti=0;ti<call.buckApprovedTiles.size() && buckApproved;ti++) {
+                     const uint32_t tile=call.buckApprovedTiles[ti];
+-                    const uint64_t expected=call.buckApprovedRole==8 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==7 ? 0xd756b32347c446d4ull : call.buckApprovedRole==6 ? 0x557adbd991a4b384ull : call.buckApprovedRole==5 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==4 ?
++                    const uint64_t expected=call.buckApprovedRole==11 ? 0x4255434b4f555401ull : call.buckApprovedRole==8 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==7 ? 0xd756b32347c446d4ull : call.buckApprovedRole==6 ? 0x557adbd991a4b384ull : call.buckApprovedRole==5 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==4 ?
+                         (ti==3 ? 0x401f47deb298571bull : 0xfd718c14ed7dea12ull) :
+                         (call.buckApprovedRole==3 ? 0x4255434b47525301ull : 0x4255434b50414401ull);
+                     buckApproved=tile<drawData.callTiles.size() && drawData.callTiles[tile].tmemHashOrID==expected;
+                 }
+                 if (buckApproved && call.buckApprovedRole==2) { globalCallIndex++; continue; }
+                 if (buckApproved) {
+-                    static thread_local std::array<unsigned,9> meshDraws{};
++                    static thread_local std::array<unsigned,12> meshDraws{};
+                     if (call.buckApprovedRole<meshDraws.size() && meshDraws[call.buckApprovedRole]++<8) std::fprintf(stderr,"BUCK APPROVED GPU draw role=%u v=%u start=%u params=%u raw=%u scissor=%d,%d,%d,%d\n",
+                         unsigned(call.buckApprovedRole),call.buckApprovedCount*3,call.buckApprovedStart,call.buckApprovedParams,rawTriVertexCount,
+                         call.callDesc.scissorRect.ulx,call.callDesc.scissorRect.uly,call.callDesc.scissorRect.lrx,call.callDesc.scissorRect.lry);
+                 }
+-                const bool buckArchOverlay=buckApproved && (call.buckApprovedRole==6 || call.buckApprovedRole==7 || call.buckApprovedRole==8);
++                const bool buckArchOverlay=buckApproved && (call.buckApprovedRole==6 || call.buckApprovedRole==7 || call.buckApprovedRole==8 || call.buckApprovedRole==11);
+                 if (buckArchOverlay) buckApproved=false;
+                 const auto &visualShader = buckApproved ? call.buckApprovedShade : call.shaderDesc;
+                 renderIndices.instanceIndex = buckApproved ? call.buckApprovedParams : call.callDesc.callIndex;
+@@ -1801,14 +1801,16 @@
+                 if (buckArchOverlay && instanceDrawCall.type==InstanceDrawCall::Type::IndexedTriangles &&
+                     !instanceDrawCall.triangles.vertexTestZ) {
+                     InstanceDrawCall drawOverlay=instanceDrawCall;
+-                    drawOverlay.type=InstanceDrawCall::Type::RawTriangles;
++                    drawOverlay.type=call.buckApprovedRole==11 ? InstanceDrawCall::Type::IndexedTriangles : InstanceDrawCall::Type::RawTriangles;
+                     auto &ts=drawOverlay.triangles;
+                     ts.shaderDesc=call.buckApprovedShade;ts.vertexTestZ=false;ts.postBlendDitherNoise=false;
+                     ts.faceCount=call.buckApprovedCount;ts.indexStart=call.buckApprovedStart;
+                     auto *pipe=p.ubershadersOnly ? nullptr : p.rasterShaderCache->getGPUShader(ts.shaderDesc);
+-                    ts.pipeline=pipe ? pipe->pipeline.get() : rasterShaderUber->getPipeline(true,true,false);
++                    ts.pipeline=pipe ? pipe->pipeline.get() : rasterShaderUber->getPipeline(true,call.buckApprovedRole!=11,false);
+                     auto ids=renderIndices;
+-                    ids.instanceIndex=call.buckApprovedParams;ids.rdpTileCount=0;
++                    ids.instanceIndex=call.buckApprovedParams;
++                    ids.rdpTileCount=call.buckApprovedRole==11 ? 1 : 0;
++                    if(call.buckApprovedRole==11)ids.faceIndicesStart=ts.indexStart;
+                     renderIndicesVector.push_back(ids);
+                     rasterScene.instanceIndices.push_back(uint32_t(instanceDrawCallVector.size()));
+                     instanceDrawCallVector.push_back(drawOverlay);

@@ -19,13 +19,22 @@ def api(path):
     return json.loads(gh('api', path, capture_output=True, text=True).stdout)
 
 
-def validate_package(archive, asset_sha):
+def validate_package(archive, asset_sha, outpost_required=False):
     with zipfile.ZipFile(archive) as bundle:
         names = set(bundle.namelist())
         required = {'buck_bumble.exe', 'SDL2.dll', 'dxcompiler.dll', 'dxil.dll',
                     'assets/buck-usa.bba', 'LICENSE', 'README.md'}
         if not required <= names:
             raise ValueError('The native executable, assets, DLLs or notices are missing')
+        if outpost_required:
+            paving = 'assets/outpost-pack/'
+            pack = json.loads(bundle.read(paving + 'rt64.json'))
+            hashes = [item['hashes']['rt64'] for item in pack['textures']]
+            if hashes != ['4255434b4f555401'] or pack['textures'][0]['path'] != 'paving-ai':
+                raise ValueError('Outpost paving must bind only to the isolated floor alias')
+            image = bundle.read(paving + 'paving-ai.png')
+            if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError('The approved paving image is missing or invalid')
         if any(Path(name).suffix.lower() in {'.z64', '.v64', '.n64', '.rom'} for name in names):
             raise ValueError('A cartridge image cannot be included in the standalone release')
         if hashlib.sha256(bundle.read('assets/buck-usa.bba')).hexdigest() != asset_sha:
@@ -59,9 +68,11 @@ def main():
     digest = 'sha256:' + hashlib.sha256(output.read_bytes()).hexdigest()
     if artifact.get('digest') != digest:
         raise ValueError('The downloaded build archive failed its integrity check')
-    validate_package(output, metadata['sha256'])
+    is_outpost = tag == 'native-standalone-0.3.0-alpha5'
+    validate_package(output, metadata['sha256'], outpost_required=is_outpost)
     notes = output.with_suffix('.md')
     notes.write_text(
+        ('Approved Outpost paving: original lighting, the new texture and subtler raised stones. Collision is unchanged. Windows prerelease only.\n\n' if is_outpost else '') +
         'Extract the entire ZIP and double-click **buck_bumble.exe**. No ROM file, '
         'ROM selection or terminal command is required. Keep the **assets** folder '
         'and the three DLLs beside the executable.\n\n'

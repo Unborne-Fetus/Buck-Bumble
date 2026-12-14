@@ -1,0 +1,32 @@
+name: Publish Buck native alpha5
+on:
+  push:
+    branches: [main]
+    paths: [docs/buck-alpha5.publish.json]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: buck-native-standalone-0.3.0-alpha5
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Unborne-Fetus/Buck-Bumble'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Publish the exact tested Outpost package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RELEASE_TAG: native-standalone-0.3.0-alpha5
+        run: |
+          export NATIVE_SOURCE_RUN_ID="$(jq -er '.run | numbers' docs/buck-alpha5.publish.json)"
+          expected="$(jq -er '.source | strings' docs/buck-alpha5.publish.json)"
+          [[ "$expected" =~ ^[a-f0-9]{40}$ ]]
+          test "$(gh run view "$NATIVE_SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$expected"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/contents/native/host/build_version.hpp?ref=$expected" --jq .content | base64 -d | grep -c '"0.3.0-alpha5"')" = 1
+          python native/tools/publish_release.py

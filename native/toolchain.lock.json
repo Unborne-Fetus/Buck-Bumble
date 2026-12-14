@@ -17,7 +17,7 @@
     "repository": "https://github.com/rt64/rt64.git",
     "revision": "23cab603c4f9f4a8b369b38e036f1aa484603878",
     "approved_art_patch": "native/toolchain/approved-art/rt64.patch",
-    "approved_art_revision": "ultrawide-safe-area"
+    "approved_art_revision": "ultrawide-safe-area-outpost-a-b"
   },
   "web": {
     "emscripten": "4.0.19",
