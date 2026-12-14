@@ -39,7 +39,7 @@ class BuckRenderer final : public RendererContext {
         user.refreshRate = U::RefreshRate::Manual;
         user.refreshRateTarget = kTargetPresentationFps;
         user.resolution = U::Resolution::Manual;
-        user.resolutionMultiplier = (classic ? 1.0 : (flag("BUCK_LOW_RES") ? 2.0 : 4.5));
+        user.resolutionMultiplier = (classic ? 1.0 : (flag("BUCK_LOW_RES") ? 2.0 : 5.0));
         user.downsampleMultiplier = 1;
     }
 

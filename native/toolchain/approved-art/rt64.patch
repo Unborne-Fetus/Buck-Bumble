@@ -715,3 +715,34 @@ index c4cf1bf..588bb47 100644
                  globalCallIndex++;
              }
          }
+diff --git a/src/render/rt64_vi_renderer.cpp b/src/render/rt64_vi_renderer.cpp
+--- a/src/render/rt64_vi_renderer.cpp
++++ b/src/render/rt64_vi_renderer.cpp
+@@ -3,6 +3,7 @@
+ //
+ 
+ #include "rt64_vi_renderer.h"
++#include <algorithm>
+ 
+ #include "shared/rt64_hlsl.h"
+ #include "shared/rt64_video_interface.h"
+@@ -71,6 +72,19 @@
+         RenderRect scissor;
+         hlslpp::float2 fbHdRegion;
+         getViewportAndScissor(p.swapChain, *p.vi, p.resolutionScale, p.downsamplingScale, viewport, scissor, fbHdRegion);
++        // The original cartridge did not clear its outer overscan when RT64
++        // expands the 3D projection. Mask the small fringe at 21:9 and wider
++        // without changing the viewport, geometry proportions, or HUD.
++        const int width = int(p.swapChain->getWidth());
++        const int height = int(p.swapChain->getHeight());
++        if ((height > 0) && (width / 2 >= height) &&
++            (float(p.resolutionScale.x) > 1.5f * float(p.resolutionScale.y))) {
++            const int horizontalSafe = width / 25;
++            const int verticalSafe = height * 3 / 40;
++            scissor = RenderRect(std::max(scissor.left, horizontalSafe),
++                std::max(scissor.top, verticalSafe),
++                std::min(scissor.right, width - horizontalSafe), scissor.bottom);
++        }
+         p.commandList->setViewports(viewport);
+         p.commandList->setScissors(scissor);
+ 

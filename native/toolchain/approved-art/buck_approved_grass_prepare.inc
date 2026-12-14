@@ -81,7 +81,7 @@
                     const size_t first=g.meshDesc.faceIndicesStart;
                     if(first>d.faceIndices.size() || size_t(groupCount)*42>d.faceIndices.size()-first) continue;
                     std::array<uint32_t,3> worlds{};
-                    bool valid=true,near=false;
+                    bool valid=true,isVisibleNearby=false;
                     for(unsigned group=0;group<groupCount && valid;group++) {
                         const auto index=d.faceIndices[first+42*group];
                         if(index>=d.worldIndices.size()) {valid=false;break;}
@@ -98,11 +98,11 @@
                             if(ix>=d.worldIndices.size() || ix>=d.viewProjIndices.size() || ix>=d.posScreen.size() ||
                                d.worldIndices[ix]!=wi || d.viewProjIndices[ix]!=vp) {valid=false;break;}
                             const auto xy=d.posScreen[ix];
-                            near |= float(xy.x)>0 && float(xy.x)<320 && float(xy.y)>0 && float(xy.y)<240 &&
+                            isVisibleNearby |= float(xy.x)>0 && float(xy.x)<320 && float(xy.y)>0 && float(xy.y)<240 &&
                                     float(xy.z)>0.f && float(xy.z)<.997f;
                         }
                     }
-                    if(!valid || !near || buckVisibleOriginalArea(d,first,42*groupCount)<12.f) continue;
+                    if(!valid || !isVisibleNearby || buckVisibleOriginalArea(d,first,42*groupCount)<12.f) continue;
                     std::array<hlslpp::float4x4,3> fitted{};
                     for(unsigned n=0;n<groupCount;n++){
                         fitted[n]=hlslpp::mul(d.worldTransforms[worlds[n]],d.viewProjTransforms[vp]);
