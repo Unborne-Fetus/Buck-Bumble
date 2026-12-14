@@ -6,7 +6,7 @@ time for the host CPU. The game functions are editable source files under
 live in [native/src/recovered.c](native/src/recovered.c) and are selected by the
 native build.
 
-**This is not a finished playable port.** Native startup now renders the
+**This is an experimental port.** Native startup now renders the
 original startup, title menu and Mission 1. Keyboard movement and camera turning
 work in that mission. Mission completion, later levels and Windows
 gameplay remain unvalidated. The audio DSP is also compiled C++.
@@ -19,6 +19,21 @@ are omitted. See [the asset format](native/assets/README.md).
 The native build does not use the previous EmulatorJS/Mupen runtime. Its source
 is archived under `legacy/emulated-player/` and is excluded from builds and
 deployments. There is no emulation fallback.
+
+## Play in your browser
+
+**[Open the Buck Bumble browser player](https://unborne-fetus.github.io/Buck-Bumble/)**
+and click **Play now**. The recovered C game and compiled audio run as WebAssembly,
+with WebGL 2 graphics. The game data loads automatically: no install, ROM picker,
+configuration, browser extension, or local server is required. Progress is saved
+in this browser automatically. Use an up-to-date desktop browser with WebGL 2.
+
+WASD steers; J/K are A/B; Space is Z/fire; Enter is Start; Q/E are the shoulders;
+arrows are the C buttons. Sound, pause, and fullscreen controls are below the game.
+
+See [browser build instructions](native/web/README.md). This remains experimental;
+mission completion and later levels need validation. The web renderer uses the
+original game art; desktop RT64 art replacements remain desktop-specific.
 
 ## Current source
 

@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
 option(BUCK_BUILD_HOST "Build the native boot validation host (requires N64ModernRuntime)" OFF)
 option(BUCK_BUILD_PLAYER "Build the experimental native window, renderer, input and audio output" OFF)
+option(BUCK_BUILD_WEB "Build the browser player from the recovered C game" OFF)
 set(BUCK_RUNTIME_SOURCE_DIR "" CACHE PATH "Existing N64ModernRuntime checkout, or empty to fetch the pinned revision")
 set(BUCK_RT64_SOURCE_DIR "" CACHE PATH "Existing RT64 checkout, or empty to fetch the pinned revision")
 if(BUCK_BUILD_PLAYER)
@@ -26,7 +27,7 @@ list(REMOVE_ITEM BUCK_TRANSLATED
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F20.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_80019F80.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8004C5D0.c")
-if(BUCK_BUILD_HOST)
+if(BUCK_BUILD_HOST OR BUCK_BUILD_WEB)
   list(REMOVE_ITEM BUCK_TRANSLATED
     "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8001D050.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/native/recompiled/func_8001D3B0.c"
@@ -65,6 +66,14 @@ if(BUILD_TESTING)
     target_link_options(buck_native_tests PRIVATE -Wl,--gc-sections)
   endif()
   add_test(NAME recovered_game_code COMMAND buck_native_tests)
+endif()
+
+if(BUCK_BUILD_WEB)
+  if(NOT EMSCRIPTEN)
+    message(FATAL_ERROR "BUCK_BUILD_WEB requires the Emscripten toolchain")
+  endif()
+  include(native/web/build.cmake)
+  return()
 endif()
 
 if(BUCK_BUILD_HOST)

@@ -1,4 +1,26 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Buck Bumble · Native reconstruction</title><style>
-html{color-scheme:dark;background:#14111b;color:#eee9f3;font-family:system-ui,sans-serif}body{max-width:720px;margin:12vh auto;padding:24px;line-height:1.8}h1{font-size:44px;line-height:1.1;letter-spacing:-1.5px;color:#e9bc57}p{color:#beb3cb}a{color:#e9bc57}small{letter-spacing:2px}strong{color:#eee9f3}
-</style></head><body><small>BUCK BUMBLE</small><h1>Native reconstruction<br>in progress.</h1><p>The project is recovering the original game into editable C and building a native port.</p><p><strong>The Windows download runs without a ROM.</strong> Extract the entire ZIP and double-click buck_bumble.exe. Keep its assets folder and DLLs together.</p><p><a href="https://github.com/Unborne-Fetus/Buck-Bumble/releases/download/native-standalone-0.3.0-alpha2/Buck-Bumble-Native-Standalone-Windows.zip">Download standalone Windows ZIP with native saves</a></p><p>Native progress saving is enabled automatically. The game detects its Controller Pak without an accessory or setup. Saves are kept in %LOCALAPPDATA%\BuckBumble\saves\controller1.mpk on Windows. Save and reload tests pass on Windows and Linux.</p><p><strong>The native desktop player is experimental.</strong> The original startup, title menu and first mission render, and keyboard movement works in Mission 1. The audio DSP runs as compiled C++. Mission completion, later levels and Windows gameplay remain unvalidated. A native web build is not implemented.</p><p><a href="https://github.com/Unborne-Fetus/Buck-Bumble">Source and build instructions</a> · <a href="https://github.com/Unborne-Fetus/Buck-Bumble/tree/main/native/recovery">Reverse-engineering findings</a></p></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14191b">
+<meta name="description" content="Play the native Buck Bumble reconstruction in your browser. No install or ROM required.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 48%27%3E%3Crect width=%2748%27 height=%2748%27 rx=%278%27 fill=%27%23efcc38%27/%3E%3Ctext x=%2724%27 y=%2736%27 text-anchor=%27middle%27 font-family=%27sans-serif%27 font-weight=%27900%27 font-size=%2736%27%3EB%3C/text%3E%3C/svg%3E">
+<title>Buck Bumble · Play in your browser</title>
+<link rel="stylesheet" href="player.css">
+<script defer src="player.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./" aria-label="Buck Bumble home"><span class="bee">B</span> BUCK BUMBLE</a><a class="source" href="https://github.com/Unborne-Fetus/Buck-Bumble">Source ↗</a></header>
+<main>
+<div class="intro"><div><p class="eyebrow">THE NATIVE RECONSTRUCTION</p><h1>Small bee. Big mission.</h1></div><span class="browser-badge"><i></i> IN YOUR BROWSER</span></div>
+<section class="player" aria-label="Buck Bumble player">
+<div id="viewport"><canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Buck Bumble game"></canvas>
+<div id="cover"><div class="hex">B</div><h2>Buck Bumble</h2><p>Take flight. Save the hive.</p><button id="play">▶ &nbsp; Play now</button><p id="status" role="status">No install. No ROM. Just play.</p><progress id="progress" value="0" max="100" hidden></progress></div></div>
+<div class="toolbar"><span id="game-state"><i></i> READY TO FLY</span><div><button id="pause" disabled>Pause</button><button id="mute" aria-pressed="false">Sound on</button><button id="fullscreen">Fullscreen ⛶</button></div></div>
+</section>
+<div class="under-player"><p id="save-status">Progress saves automatically in this browser.</p><span>WEB EDITION · EXPERIMENTAL</span></div>
+<section class="controls" aria-labelledby="controls-title"><div><p class="eyebrow">FLIGHT MANUAL</p><h2 id="controls-title">You're in control.</h2><p>Click the game to focus. Press Enter to start.</p></div><dl><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move / steer</dd></div><div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>A / B buttons</dd></div><div><dt><kbd>Space</kbd></dt><dd>Z trigger / fire</dd></div><div><dt><kbd>Enter</kbd></dt><dd>Start / menu</dd></div><div><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>L / R shoulders</dd></div><div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>C buttons / camera</dd></div></dl></section>
+<p class="note">A work in progress built from the recovered game code. Desktop keyboard recommended. Requires WebGL 2 and WebAssembly. Later missions are still being validated.</p>
+</main><footer><span>BUCK BUMBLE · NATIVE PROJECT</span><nav><a href="https://github.com/Unborne-Fetus/Buck-Bumble/releases/tag/native-standalone-0.3.0-alpha4">Windows download ↗</a><a href="licenses.html">Credits & licenses</a></nav></footer>
+</body></html>

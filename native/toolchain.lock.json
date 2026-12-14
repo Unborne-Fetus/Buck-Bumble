@@ -18,5 +18,14 @@
     "revision": "23cab603c4f9f4a8b369b38e036f1aa484603878",
     "approved_art_patch": "native/toolchain/approved-art/rt64.patch",
     "approved_art_revision": "ultrawide-safe-area"
+  },
+  "web": {
+    "emscripten": "4.0.19",
+    "graphics": {
+      "repository": "https://github.com/gonetz/GLideN64.git",
+      "revision": "a04081ad6a966a9413bea63a55f502e0dc98bb18",
+      "local_patch": "native/web/patch-graphics.cmake",
+      "scope": "graphics display-list renderer only; no emulator CPU core"
+    }
   }
 }
