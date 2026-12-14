@@ -155,7 +155,9 @@ if(BUCK_BUILD_PLAYER)
     FetchContent_Declare(buck_rt64
       GIT_REPOSITORY https://github.com/rt64/rt64.git
       GIT_TAG 23cab603c4f9f4a8b369b38e036f1aa484603878
-      GIT_SUBMODULES_RECURSE TRUE)
+      GIT_SUBMODULES_RECURSE TRUE
+      PATCH_COMMAND "${CMAKE_COMMAND}" "-DRT64_DIR=<SOURCE_DIR>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/apply-approved-art.cmake")
     FetchContent_MakeAvailable(buck_rt64)
     set(BUCK_RT64_SOURCE_DIR "${buck_rt64_SOURCE_DIR}")
     set(BUCK_RT64_BUILD_DIR "${buck_rt64_BINARY_DIR}")

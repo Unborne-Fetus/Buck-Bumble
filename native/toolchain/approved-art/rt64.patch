@@ -1,0 +1,717 @@
+diff --git a/src/hle/rt64_game_call.h b/src/hle/rt64_game_call.h
+index 038eace..cc52575 100644
+--- a/src/hle/rt64_game_call.h
++++ b/src/hle/rt64_game_call.h
+@@ -15,6 +15,11 @@
+ namespace RT64 {
+     struct GameCall {
+         DrawCall callDesc;
++        uint8_t buckApprovedRole = 0;
++        uint32_t buckApprovedStart = 0, buckApprovedCount = 0, buckApprovedParams = 0;
++        std::array<uint32_t,4> buckApprovedTiles{};
++        ShaderDescription buckApprovedShade{};
++
+         ShaderDescription shaderDesc;
+ 
+         struct {
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 6b0bb31..66865f0 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -6,6 +6,13 @@
+ 
+ #include <cassert>
+ #include <cinttypes>
++#include <cmath>
++#include <chrono>
++#include <filesystem>
++#include <fstream>
++#include <cstdlib>
++#include <cstdio>
++#include <string_view>
+ 
+ #include "im3d/im3d.h"
+ #include "im3d/im3d_math.h"
+@@ -28,6 +35,461 @@
+ #define MI_INTR_SP          0x00000001
+ 
+ namespace RT64 {
++    namespace {
++        constexpr uint64_t BuckSharedPadHash = 0x5a032f7acf483e03ULL;
++        constexpr uint64_t BuckScopedPadAlias = 0x4255434b50414401ULL;
++        constexpr std::array<int16_t,27> BuckPadTopXYZ{{
++            -10,232,41, 41,232,-10, -80,232,-80,
++            -80,232,59, -10,232,41, -80,232,-80,
++            41,232,-10, 60,232,-80, -80,232,-80,
++        }};
++        // Captured original 14-triangle grass shape. UVs are exact 1/128
++        // texel coordinates from the native draw. Only complete homogeneous
++        // 14/28/42 batches may share the scoped grass descriptor.
++        constexpr uint64_t BuckSharedGrassHash = 0x2031ff05775b44d7ULL;
++        constexpr uint64_t BuckScopedGrassAlias = 0x4255434b47525301ULL;
++        constexpr std::array<int16_t,210> BuckGrassXYZUV{{
++            45,0,48,3250,544,
++            39,0,37,2978,436,
++            13,90,20,2432,471,
++            17,91,25,2571,543,
++            45,0,48,3250,544,
++            13,90,20,2432,471,
++            33,0,47,2955,744,
++            45,0,48,3250,544,
++            17,91,25,2571,543,
++            11,90,26,2432,676,
++            33,0,47,2955,744,
++            17,91,25,2571,543,
++            39,0,37,2978,436,
++            33,0,47,2955,744,
++            11,90,26,2432,676,
++            11,90,26,2432,676,
++            17,91,25,2571,543,
++            13,90,20,2432,471,
++            13,90,20,2432,471,
++            39,0,37,2978,436,
++            11,90,26,2432,676,
++            -18,67,-48,2432,471,
++            -20,67,-54,2432,676,
++            -22,68,-49,2571,543,
++            -41,0,-40,3250,544,
++            -33,0,-38,2978,436,
++            -18,67,-48,2432,471,
++            -22,68,-49,2571,543,
++            -41,0,-40,3250,544,
++            -18,67,-48,2432,471,
++            -35,0,-48,2955,744,
++            -41,0,-40,3250,544,
++            -22,68,-49,2571,543,
++            -20,67,-54,2432,676,
++            -35,0,-48,2955,744,
++            -22,68,-49,2571,543,
++            -33,0,-38,2978,436,
++            -35,0,-48,2955,744,
++            -20,67,-54,2432,676,
++            -18,67,-48,2432,471,
++            -33,0,-38,2978,436,
++            -20,67,-54,2432,676,
++        }};
++        // Only the four exact ordered 8-triangle gazebo support draws.
++        // These are fingerprints, not inferred identities from UV bounds alone.
++        constexpr uint64_t BuckSharedGazeboHash = 0x401f47deb298571bULL;
++        constexpr uint64_t BuckScopedGazeboAlias = 0x4255434b47415a01ULL;
++        constexpr std::array<uint64_t,4> BuckGazeboDraws{{0x472dde8ef5efb3bdULL, 0x51ba24469729e7a9ULL, 0x45650c8e0e27daa1ULL, 0x311872e3c018c3e5ULL}};
++
++        uint64_t buckGazeboDrawFingerprint(const DrawData& data,size_t first) {
++            uint64_t hash = 14695981039346656037ULL;
++            const auto mix = [&](int16_t value) {
++                const auto bits = uint16_t(value);
++                hash = (hash ^ uint8_t(bits & 0xffu)) * 1099511628211ULL;
++                hash = (hash ^ uint8_t(bits >> 8)) * 1099511628211ULL;
++            };
++            if (first >= data.faceIndices.size() || data.faceIndices.size() - first < 24) return 0;
++            for (size_t i=0;i<24;++i) {
++                const size_t v = data.faceIndices[first+i];
++                if (v >= data.posShorts.size()/3 || v >= data.tcFloats.size()/2) return 0;
++                for (size_t c=0;c<3;++c) mix(data.posShorts[v*3+c]);
++                for (size_t c=0;c<2;++c) {
++                    const float uv = data.tcFloats[v*2+c]*128.0f;
++                    if (!std::isfinite(uv) || uv < -32768.0f || uv > 32767.0f || std::trunc(uv) != uv) return 0;
++                    mix(int16_t(uv));
++                }
++            }
++            return hash;
++        }
++
++        struct BuckSurfaceTileScope {
++            uint32_t source, clone;
++            uint64_t originalHash, aliasHash;
++            const char *label;
++        };
++        static thread_local std::vector<BuckSurfaceTileScope> buckSurfaceScopes;
++
++        bool buckApprovedArtEnabled() {
++            static const bool enabled = [] {
++                const char *classic = std::getenv("BUCK_CLASSIC_ART");
++                return classic == nullptr || std::string_view(classic) != "1";
++            }();
++            return enabled;
++        }
++
++        bool buckEnablePadScope() {
++            static const bool enabled = [] {
++                const char *option = std::getenv("BUCK_SCOPED_PAD");
++                return (option != nullptr && std::string_view(option) == "proof-v1") || std::getenv("BUCK_APPROVED_PAD_MESH")!=nullptr;
++            }();
++            return enabled;
++        }
++
++        bool buckEnableGrassScope() {
++            static const bool enabled = [] {
++                const char *option = std::getenv("BUCK_SCOPED_GRASS");
++                if (!option) option = std::getenv("BUCK_APPROVED_GRASS_MESH");
++                return option != nullptr && std::string_view(option) == "proof-v1";
++            }();
++            return enabled;
++        }
++
++        bool buckEnableGazeboScope() {
++            static const bool enabled = [] {
++                const char *option = std::getenv("BUCK_SCOPED_GAZEBO");
++                return option != nullptr && std::string_view(option) == "proof-v1";
++            }();
++            return enabled;
++        }
++
++        // Preserve the original shared tile and its TMEM operation order.
++        // Build private GPU tile clones only for exact original full draws.
++        void buckPrepareSurfaceScopes(Workload &workload) {
++            buckSurfaceScopes.clear();
++            const bool pad = buckApprovedArtEnabled() || buckEnablePadScope(), grass = buckApprovedArtEnabled() || buckEnableGrassScope(), gazebo = buckEnableGazeboScope();
++            if (!pad && !grass && !gazebo) return;
++            auto &data = workload.drawData;
++            assert(data.callTiles.size() == data.rdpTiles.size());
++            const size_t originalTiles = data.callTiles.size();
++            for (uint32_t f=0; f < workload.fbPairCount; ++f) {
++                auto &fb = workload.fbPairs[f];
++                for (uint32_t p=0; p < fb.projectionCount; ++p) {
++                    auto &proj = fb.projections[p];
++                    if (!proj.usesViewport() || proj.type == Projection::Type::Rectangle) continue;
++                    for (uint32_t d=0; d < proj.gameCallCount; ++d) {
++                        auto &game = proj.gameCalls[d];
++                        auto &call = game.callDesc;
++                        const bool padCandidate = pad && call.triangleCount == 3;
++                        const bool grassCandidate = grass &&
++                            (call.triangleCount == 14 || call.triangleCount == 28 || call.triangleCount == 42) &&
++                            call.geometryMode == 0x00a30405 && call.otherMode.H == 0x00182c3f &&
++                            call.otherMode.L == 0xc8112078;
++                        const bool gazeboCandidate = gazebo && call.triangleCount == 8 &&
++                            call.geometryMode == 0x00a30405 && call.otherMode.H == 0x00182c3f &&
++                            call.otherMode.L == 0xc8112078;
++                        if ((!padCandidate && !grassCandidate && !gazeboCandidate) || !call.textureOn || call.tileCount != 1 ||
++                            call.tileIndex >= originalTiles || call.colorCombiner.H != 0xff13ffff ||
++                            call.colorCombiner.L != 0xfc121804) continue;
++                        const size_t first = game.meshDesc.faceIndicesStart;
++                        const size_t vertices = size_t(call.triangleCount) * 3;
++                        if (first >= data.faceIndices.size() || data.faceIndices.size() - first < vertices) continue;
++                        bool exact = true;
++                        if (gazeboCandidate) {
++                            const uint64_t id = buckGazeboDrawFingerprint(data,first);
++                            exact = std::find(BuckGazeboDraws.begin(),BuckGazeboDraws.end(),id) != BuckGazeboDraws.end();
++                        }
++                        for (size_t i = 0; i < vertices && exact && !gazeboCandidate; ++i) {
++                            const size_t idx = data.faceIndices[first + i];
++                            const size_t v = idx * 3;
++                            if (v >= data.posShorts.size() || data.posShorts.size() - v < 3) {
++                                exact = false;
++                                break;
++                            }
++                            const size_t ref = grassCandidate ? (i % 42) * 5 : i * 3;
++                            for (size_t c = 0; c < 3; ++c) {
++                                exact &= data.posShorts[v+c] == (grassCandidate ? BuckGrassXYZUV[ref+c] : BuckPadTopXYZ[ref+c]);
++                            }
++                            if (grassCandidate) {
++                                const size_t uv = idx*2;
++                                if (uv >= data.tcFloats.size() || data.tcFloats.size() - uv < 2) {
++                                    exact = false;
++                                    break;
++                                }
++                                for (size_t c = 0; c < 2; ++c) {
++                                    exact &= data.tcFloats[uv+c] * 128.0f == float(BuckGrassXYZUV[ref+3+c]);
++                                }
++                            }
++                        }
++                        if (!exact) continue;
++                        const uint32_t src = call.tileIndex;
++                        const uint64_t originalHash = gazeboCandidate ? BuckSharedGazeboHash :
++                            (grassCandidate ? BuckSharedGrassHash : BuckSharedPadHash);
++                        const uint64_t aliasHash = gazeboCandidate ? BuckScopedGazeboAlias :
++                            (grassCandidate ? BuckScopedGrassAlias : BuckScopedPadAlias);
++                        const char *label = gazeboCandidate ? "GAZEBO" : (grassCandidate ? "GRASS" : "PAD");
++                        const auto tile = data.callTiles[src];
++                        if (!tile.valid || tile.tileCopyUsed || tile.rawTMEM || tile.reinterpretTile ||
++                            tile.tmemHashOrID != 0 || tile.sampleWidth != 32 || tile.sampleHeight != 32) continue;
++                        const auto known = std::find_if(buckSurfaceScopes.begin(),buckSurfaceScopes.end(),
++                            [src,aliasHash](const auto& scope){ return scope.source == src && scope.aliasHash == aliasHash; });
++                        if (known != buckSurfaceScopes.end()) {
++                            call.tileIndex = known->clone;
++                            continue;
++                        }
++                        if (buckSurfaceScopes.size() >= 32) continue;
++                        const uint32_t clone = static_cast<uint32_t>(data.callTiles.size());
++                        const auto rdpTile = data.rdpTiles[src];
++                        data.callTiles.push_back(tile);
++                        data.rdpTiles.push_back(rdpTile);
++                        buckSurfaceScopes.push_back({src,clone,originalHash,aliasHash,label});
++                        call.tileIndex = clone;
++                    }
++                }
++            }
++        }
++    }
++
++    // Private raised launch-pad geometry proof. Do not expose as a release default.
++    namespace {
++        struct BuckApprovedTri { float p[9]; uint32_t rgba; };
++#include "buck_approved_pad_mesh.inc"
++
++#include "buck_approved_grass_prepare.inc"
++#include "buck_approved_trim_prepare.inc"
++#include "buck_approved_hedge_prepare.inc"
++#include "buck_approved_hedge_close_prepare.inc"
++#include "buck_approved_arch_prepare.inc"
++#include "buck_approved_radar_brick_prepare.inc"
++
++        void buckPrepareApprovedPad(Workload &w) {
++            const char *opt = std::getenv("BUCK_APPROVED_PAD_MESH");
++            if (!buckApprovedArtEnabled() && (!opt || std::string_view(opt) != "proof-v1")) return;
++            auto &data = w.drawData;
++            for (uint32_t fi=0;fi<w.fbPairCount;++fi) {
++                auto &fb=w.fbPairs[fi];
++                for (uint32_t pi=0;pi<fb.projectionCount;++pi) {
++                    auto &proj=fb.projections[pi];
++                    if (proj.type != Projection::Type::Perspective) continue;
++                    struct Hit { GameCall *call; uint32_t m; uint32_t vp; };
++                    std::vector<Hit> found;
++                    for (uint32_t di=0;di<proj.gameCallCount;++di) {
++                        auto &gc=proj.gameCalls[di];
++                        const auto &c=gc.callDesc;
++                        const auto it=std::find_if(buckSurfaceScopes.begin(),buckSurfaceScopes.end(),
++                            [&](const auto &s){return s.clone==c.tileIndex && s.aliasHash==BuckScopedPadAlias;});
++                        if (c.triangleCount!=3 || it==buckSurfaceScopes.end()) continue;
++                        const size_t first=gc.meshDesc.faceIndicesStart;
++                        if (first+9>data.faceIndices.size()) continue;
++                        const auto vi=data.faceIndices[first];
++                        if (vi>=data.worldIndices.size() || vi>=data.viewProjIndices.size()) continue;
++                        const auto m=data.worldIndices[vi],vp=data.viewProjIndices[vi];
++                        if (m>=data.worldTransforms.size() || vp>=data.viewProjTransforms.size() ||
++                            vp>=data.rspViewports.size() || vp!=proj.transformsIndex) continue;
++                        bool all=true;
++                        for (size_t j=first;j<first+9;++j) {
++                            const auto idx=data.faceIndices[j];
++                            if (idx>=data.worldIndices.size() || idx>=data.viewProjIndices.size() ||
++                                data.worldIndices[idx]!=m || data.viewProjIndices[idx]!=vp) { all=false;break; }
++                        }
++                        if (all) found.push_back({&gc,m,vp});
++                    }
++                    if (found.size()!=4 || !fb.depthWrite) continue;
++                    bool distinct=true;
++                    for(size_t i=0;i<4;i++) for(size_t j=0;j<i;j++) distinct &= found[i].m!=found[j].m;
++                    if(!distinct) continue;
++
++                    const hlslpp::float4 origin(-80,232,-80,1);
++                    const auto reference=data.worldTransforms[found[0].m];
++                    const auto inverse=hlslpp::inverse(reference);
++                    const auto worldOrigin=hlslpp::mul(origin, reference);
++                    float minX=1.e6f,maxX=-1.e6f,minZ=1.e6f,maxZ=-1.e6f;
++                    for (const Hit &g:found) {
++                        const auto mw=data.worldTransforms[g.m];
++                        const auto center=hlslpp::mul(origin,mw);
++                        if (!(std::abs(float(center.x-worldOrigin.x))<.05f &&
++                              std::abs(float(center.y-worldOrigin.y))<.05f &&
++                              std::abs(float(center.z-worldOrigin.z))<.05f) || g.vp!=found[0].vp) distinct=false;
++                        const auto basis=hlslpp::mul(mw,inverse);
++                        for(size_t j=0;j<27;j+=3) {
++                            const auto here=hlslpp::mul(hlslpp::float4(float(BuckPadTopXYZ[j]),float(BuckPadTopXYZ[j+1]),float(BuckPadTopXYZ[j+2]),1.f),basis);
++                            if (!(std::abs(float(here.y)-232.f)<.4f)) distinct=false;
++                            const float x=float(here.x),z=float(here.z);
++                            minX=std::min(minX,x);maxX=std::max(maxX,x);
++                            minZ=std::min(minZ,z);maxZ=std::max(maxZ,z);
++                        }
++                    }
++                    if (!distinct || !(maxX-minX>195.f && maxX-minX<375.f && maxZ-minZ>195.f && maxZ-minZ<375.f)) continue;
++
++                    const auto mvp=hlslpp::mul(reference,data.viewProjTransforms[found[0].vp]);
++                    const auto &viewport=data.rspViewports[found[0].vp];
++                    const auto idx0=data.faceIndices[found[0].call->meshDesc.faceIndicesStart+2];
++                    const auto original=data.posScreen[idx0];
++                    const auto stock=hlslpp::mul(origin,mvp);
++                    if (std::abs(float(stock.w))<.001f) continue;
++                    const float expectedX=float(stock.x/stock.w)*float(viewport.scale.x)+float(viewport.translate.x);
++                    const float expectedY=-float(stock.y/stock.w)*float(viewport.scale.y)+float(viewport.translate.y);
++                    if (std::abs(expectedX-float(original.x))>0.5f || std::abs(expectedY-float(original.y))>0.5f) {
++                        static thread_local unsigned misses=0;
++                        if (misses++<4) std::fprintf(stderr,"BUCK PAD anchoring rejected: stock %.2f %.2f, reprojected %.2f %.2f\n",double(original.x),double(original.y),double(expectedX),double(expectedY));
++                        continue;
++                    }
++                    const float sx=(maxX-minX)/3.45f,sz=(maxZ-minZ)/3.05f;
++                    const float sy=std::min(sx,sz),cx=(minX+maxX)*.5f,cz=(minZ+maxZ)*.5f;
++                    const uint32_t start=data.rawTriVertexCount();
++                    // Clip the exact model triangles against the camera plane to
++                    // avoid vertices crossing the eye when the player stands on it.
++                    constexpr float wMin=.5f;
++                    auto append=[&](const hlslpp::float4 &v,uint32_t rgba) {
++                        const float iw=1.f/float(v.w);
++                        const float x=float(v.x)*iw*float(viewport.scale.x)+float(viewport.translate.x);
++                        const float y=-float(v.y)*iw*float(viewport.scale.y)+float(viewport.translate.y);
++                        const float z=float(v.z)*iw*float(viewport.scale.z)+float(viewport.translate.z);
++                        data.triPosFloats.insert(data.triPosFloats.end(),{x,y,z,float(v.w)});
++                        data.triTcFloats.insert(data.triTcFloats.end(),{0.f,0.f});
++                        data.triColorFloats.insert(data.triColorFloats.end(),
++                            {float((rgba>>24)&255)/255.f,float((rgba>>16)&255)/255.f,float((rgba>>8)&255)/255.f,1.f});
++                    };
++                    for (const auto &tri : BuckApprovedGeometry) {
++                        hlslpp::float4 vertices[3],front[4];
++                        for(int j=0;j<3;++j) {
++                            const auto *v=tri.p+j*3;
++                            vertices[j]=hlslpp::mul(hlslpp::float4(cx+v[0]*sx,232.f+(v[1]-.3575f)*sy,cz+v[2]*sz,1.f),mvp);
++                        }
++                        int n=0;
++                        for(int a=0;a<3;a++) {
++                            const auto &left=vertices[a],&right=vertices[(a+1)%3];
++                            const bool inA=left.w>=wMin,inB=right.w>=wMin;
++                            if(inA) front[n++]=left;
++                            if(inA!=inB) front[n++]=left+(right-left)*((wMin-float(left.w))/(float(right.w)-float(left.w)));
++                        }
++                        for(int j=2;j<n;++j) {append(front[0],tri.rgba);append(front[j-1],tri.rgba);append(front[j],tri.rgba);}
++                    }
++                    const uint32_t count=(data.rawTriVertexCount()-start)/3;
++                    if (!count) continue;
++                    auto &chosen=*found[0].call;
++                    auto shade=chosen.shaderDesc;
++                    shade.colorCombiner.H=(7u<<18)|(4u<<15)|(4u<<9)|(4u<<6)|4u;
++                    shade.colorCombiner.L=(31u<<15)|(7u<<9)|31u;
++                    shade.flags.usesTexture0=shade.flags.usesTexture1=shade.flags.dynamicTiles=shade.flags.culling=false;
++                    shade.flags.smoothShade=true;
++                    shade.otherMode.H=(shade.otherMode.H & ~(3u<<G_MDSFT_CYCLETYPE)) | G_CYC_1CYCLE;
++                    // Use the standard opaque, depth-tested mode rather than
++                    // feeding texture-only coverage/blender state to vertex shade.
++                    shade.otherMode.L=0x00552078u;
++                    const uint32_t idx=uint32_t(data.renderParams.size());
++                    interop::RenderParams r{};
++                    r.ccL=shade.colorCombiner.L; r.ccH=shade.colorCombiner.H;
++                    r.omL=shade.otherMode.L;r.omH=shade.otherMode.H;r.flags=shade.flags;
++                    const auto rp=chosen.callDesc.rdpParams;
++                    data.rdpParams.emplace_back(rp);
++                    data.renderParams.emplace_back(r);
++                    chosen.buckApprovedShade=shade;
++                    const std::array<uint32_t,4> tiles{found[0].call->callDesc.tileIndex,found[1].call->callDesc.tileIndex,
++                        found[2].call->callDesc.tileIndex,found[3].call->callDesc.tileIndex};
++                    for (size_t j=0;j<4;j++) {
++                        auto &gc=*found[j].call;
++                        gc.buckApprovedTiles=tiles;
++                        gc.buckApprovedRole=uint8_t(j?2:1);
++                        gc.buckApprovedStart=start;
++                        gc.buckApprovedCount=count;
++                        gc.buckApprovedParams=idx;
++                    }
++                    static thread_local int traces=0;
++                    if(traces++<4) std::fprintf(stderr,"BUCK APPROVED PAD MESH: %u supplemental triangles, x %.2f..%.2f z %.2f..%.2f\n",
++                            count,double(minX),double(maxX),double(minZ),double(maxZ));
++                }
++            }
++        }
++    }
++    // Optional private native QA: map original viewport sample points to
++    // plausible source texture hashes. No rendering or game state is changed.
++#include "buck_approved_masonry_observe.inc"
++
++    static void buckReviewScreenPoints(const Workload& workload) {
++        static const char* path = std::getenv("BUCK_QA_POINT_PICK_FILE");
++        if (!path || !*path) return;
++        using Clock = std::chrono::steady_clock;
++        const auto now = Clock::now();
++        static thread_local auto lastRead = Clock::time_point{};
++        if (now-lastRead < std::chrono::milliseconds(140)) return;
++        lastRead = now;
++        std::error_code ec;
++        if (std::filesystem::is_symlink(path,ec) || ec) return;
++        if (!std::filesystem::is_regular_file(path,ec) || ec ||
++            std::filesystem::file_size(path,ec) > 512 || ec) return;
++        std::ifstream input(path);
++        uint32_t request = 0;
++        static thread_local uint32_t lastRequest = 0;
++        if (!(input >> request) || request <= lastRequest) return;
++        lastRequest = request;
++        const auto &data = workload.drawData;
++        float x, y;
++        for (unsigned q=0; q<8 && (input >> x >> y);++q) {
++            if (!(x>=0 && x<320 && y>=0 && y<240)) continue;
++            struct Hit {
++                float z=2.0f;
++                uint32_t f=0,p=0,d=0,t=0,firstTile=0,tileCount=0;
++            };
++            std::array<Hit,7> hits{};
++            const auto sameTiles = [&](const Hit& a,const Hit& b) {
++                if (a.tileCount == 0 || a.tileCount != b.tileCount) return false;
++                for (uint32_t i=0;i<a.tileCount;++i) {
++                    const auto &x=data.callTiles[a.firstTile+i], &y=data.callTiles[b.firstTile+i];
++                    if (x.tileCopyUsed != y.tileCopyUsed || x.tmemHashOrID != y.tmemHashOrID ||
++                        x.sampleWidth != y.sampleWidth || x.sampleHeight != y.sampleHeight) return false;
++                }
++                return true;
++            };
++            for (uint32_t f=0; f<workload.fbPairCount;++f) {
++                const auto &pair=workload.fbPairs[f];
++                for (uint32_t p=0; p<pair.projectionCount;++p) {
++                    const auto &proj=pair.projections[p];
++                    if (!proj.usesViewport()) continue;
++                    for (uint32_t d=0; d<proj.gameCallCount;++d) {
++                        const auto &game=proj.gameCalls[d];
++                        const auto &call=game.callDesc;
++                        if (!call.textureOn || !call.tileCount || call.tileIndex>=data.callTiles.size() ||
++                            call.tileCount>data.callTiles.size()-call.tileIndex) continue;
++                        Hit closest{2.0f,f,p,d,0,call.tileIndex,call.tileCount};
++                        for (uint32_t t=0;t<call.triangleCount;++t) {
++                            const size_t at=size_t(game.meshDesc.faceIndicesStart)+size_t(t)*3;
++                            if (at>=data.faceIndices.size() || data.faceIndices.size()-at<3) break;
++                            const auto i=data.faceIndices[at],j=data.faceIndices[at+1],k=data.faceIndices[at+2];
++                            if (std::max({i,j,k})>=data.posScreen.size()) continue;
++                            const auto v=data.posScreen[i], w=data.posScreen[j], z=data.posScreen[k];
++                            const auto b=barycentricCoordinates({x,y},{v.x,v.y},{w.x,w.y},{z.x,z.y});
++                            const float bx=float(b.x), by=float(b.y);
++                            const float depth=float(v.z)+(float(w.z)-float(v.z))*bx+(float(z.z)-float(v.z))*by;
++                            if (!(bx>=0 && by>=0 && bx+by<=1.0f && depth>=0 && depth<=1.0f && depth<closest.z))
++                                continue;
++                            closest.z=depth;
++                            closest.t=t;
++                        }
++                        if (closest.z>1.0f) continue;
++                        auto duplicate=std::find_if(hits.begin(),hits.end(),[&](const Hit& e) { return sameTiles(closest,e); });
++                        if (duplicate!=hits.end()) {
++                            if (duplicate->z<=closest.z) continue;
++                            std::move(duplicate+1,hits.end(),duplicate);
++                            hits.back()=Hit{};
++                        }
++                        auto it=std::lower_bound(hits.begin(),hits.end(),closest,
++                            [](const Hit& a,const Hit& b){return a.z<b.z;});
++                        if (it!=hits.end()) { std::move_backward(it,hits.end()-1,hits.end()); *it=closest; }
++                    }
++                }
++            }
++            std::fprintf(stderr,"BUCK POINT Q%u frame=%" PRIu64 " x=%.1f y=%.1f\n",
++                request,uint64_t(workload.submissionFrame),double(x),double(y));
++            for (const auto &h:hits) {
++                if (h.z>1.0f) break;
++                const auto &target=workload.fbPairs[h.f].projections[h.p].gameCalls[h.d];
++                const auto &call=target.callDesc;
++                if (call.tileCount==1 && call.tileIndex<data.callTiles.size())
++                    buckObserveApprovedMasonry(data,target,data.callTiles[call.tileIndex].tmemHashOrID,
++                         (uint64_t)workload.submissionFrame,h.f,h.p,h.d,request);
++                std::fprintf(stderr,"  depth=%.6f draw=%u/%u/%u tri=%u/%u",
++                    double(h.z),h.f,h.p,h.d,h.t,call.triangleCount);
++                for (uint32_t m=0;m<call.tileCount && call.tileIndex+m<data.callTiles.size();++m) {
++                    const auto &tile=data.callTiles[call.tileIndex+m];
++                    std::fprintf(stderr," %s=%016" PRIx64 ":%ux%u",
++                        tile.tileCopyUsed?"FB":"TMEM",tile.tmemHashOrID,tile.sampleWidth,tile.sampleHeight);
++                }
++                std::fputc('\n',stderr);
++            }
++        }
++    }
++
++#include "buck_approved_trim_observe.inc"
++
+     const float ShiftScaleMap[] = {
+         1.0f,
+         1.0f / 2.0f,
+@@ -651,6 +1113,29 @@ namespace RT64 {
+                 else {
+                     callTile.tmemHashOrID = textureManager.uploadTexture(this, callTile.loadTile, ext.textureCache, workload.submissionFrame, callTile.sampleWidth, callTile.sampleHeight, callTile.tlut);
+                 }
++                // The original shared tile has been uploaded normally. Populate
++                // the independent scoped descriptor from the exact same TMEM
++                // now, before the next original N64 load can alter that memory.
++                for (const auto &scope : buckSurfaceScopes) {
++                    if (scope.source != rdpTileIndex) continue;
++                    auto &clone = workload.drawData.callTiles[scope.clone];
++                    clone = callTile;
++                    if (callTile.tmemHashOrID != scope.originalHash) continue;
++                    if (textureManager.hashSet.insert(scope.aliasHash).second) {
++                        ext.textureCache->queueGPUUploadTMEM(scope.aliasHash, workload.submissionFrame,
++                            reinterpret_cast<const uint8_t *>(rdp->TMEM), RDP_TMEM_BYTES, callTile.sampleWidth,
++                            callTile.sampleHeight, callTile.tlut, callTile.loadTile, true);
++                    }
++                    clone.tmemHashOrID = scope.aliasHash;
++                    static const bool trace = std::getenv("BUCK_TRACE_SCOPED_PAD") != nullptr ||
++                        std::getenv("BUCK_TRACE_SCOPED_GRASS") != nullptr ||
++                        std::getenv("BUCK_TRACE_SCOPED_GAZEBO") != nullptr;
++                    static thread_local unsigned reports = 0;
++                    if (trace && reports++ < 32) {
++                        std::fprintf(stderr,"BUCK %s SCOPE: original shared tile %u retained; scoped clone %u bound.\n",
++                            scope.label,rdpTileIndex,scope.clone);
++                    }
++                }
+             }
+             else if (callTile.reinterpretTile) {
+                 bool ulScaleS = true;
+@@ -726,7 +1211,14 @@ namespace RT64 {
+ 
+                 // Perform all tile sampling operations.
+                 if (gameCall.callDesc.tileCount > 0) {
+-                    const uint32_t rdpTileLimit = gameCall.callDesc.tileIndex + gameCall.callDesc.tileCount;
++                    uint32_t originalTile = gameCall.callDesc.tileIndex;
++                    for (const auto &scope : buckSurfaceScopes) {
++                        if (scope.clone == originalTile) {
++                            originalTile = scope.source;
++                            break;
++                        }
++                    }
++                    const uint32_t rdpTileLimit = originalTile + gameCall.callDesc.tileCount;
+                     while (rdpTileCursor < rdpTileLimit) {
+                         uploadTile(rdpTileCursor, fbPair, gameCall.callDesc);
+                         rdpTileCursor++;
+@@ -904,6 +1396,7 @@ namespace RT64 {
+                     auto &debuggerDesc = gameCall.debuggerDesc;
+                     auto &meshDesc = gameCall.meshDesc;
+                     auto &shaderDesc = gameCall.shaderDesc;
++                    gameCall.buckApprovedRole = 0;
+                     lerpDesc.enabled = true;
+                     debuggerDesc.highlightColor = 0;
+ 
+@@ -1067,6 +1560,17 @@ namespace RT64 {
+             }
+         }
+ 
++        // Optional renderer QA alias: separate descriptors, no in-place edit
++        // of a shared original tile. Must happen before GPU tile upload sizes.
++        buckPrepareSurfaceScopes(workload);
++        buckPrepareApprovedPad(workload);
++        buckPrepareApprovedGrass(workload);
++        buckPrepareApprovedTrim(workload);
++        buckPrepareApprovedHedge(workload);
++        buckPrepareApprovedHedgeClose(workload);
++        buckPrepareApprovedArch(workload);
++        buckPrepareApprovedRadarBrick(workload);
++
+         // Ensure there's as many GPU tiles as call tiles available in the vector.
+         workload.drawData.gpuTiles.resize(workload.drawData.callTiles.size());
+ 
+@@ -1533,6 +2037,9 @@ namespace RT64 {
+             ext.textureCache->waitForGPUUploads();
+         }
+ 
++        buckReviewScreenPoints(workload);
++        buckObserveApprovedTrim(workload);
++
+         // Evict from the texture cache that are too old and should no longer be maintained.
+         // The texture manager should also be notified of any hashes that were removed.
+         if (ext.textureCache->evict(workloadCounter, evictedTextureHashes)) {
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index c4cf1bf..588bb47 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "rt64_framebuffer_renderer.h"
+ 
++#include <atomic>
++
+ #include "../include/rt64_extended_gbi.h"
+ 
+ #include "common/rt64_elapsed_timer.h"
+@@ -50,6 +52,28 @@ namespace interop {
+ };
+ 
+ namespace RT64 {
++    static std::atomic<bool> buckApprovedCompareEnabled{true};
++    static std::atomic<unsigned> buckFoliageCompareMask{3};
++    void buckSetFoliageCompareMask(unsigned mask) noexcept {
++        buckFoliageCompareMask.store(mask,std::memory_order_relaxed);
++    }
++    void buckSetApprovedCompare(bool enabled) noexcept {
++        buckApprovedCompareEnabled.store(enabled,std::memory_order_relaxed);
++    }
++
+     // Helper functions.
+     
+     RenderRect convertFixedRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, int32_t horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin) {
+@@ -1499,7 +1528,28 @@ namespace RT64 {
+             const uint16_t viewportOrigin = drawData.viewportOrigins[proj.transformsIndex];
+             for (uint32_t d = 0; (d < proj.gameCallCount) && (globalCallIndex < p.maxGameCall); d++) {
+                 const GameCall &call = proj.gameCalls[d];
+-                renderIndices.instanceIndex = call.callDesc.callIndex;
++                bool buckApproved = call.buckApprovedRole != 0 && !p.rtEnabled && buckApprovedCompareEnabled.load(std::memory_order_relaxed);
++                const auto foliageMask=buckFoliageCompareMask.load(std::memory_order_relaxed);
++                if ((call.buckApprovedRole==3 && !(foliageMask&1u)) ||
++                    (call.buckApprovedRole==5 && !(foliageMask&2u))) buckApproved=false;
++                for (unsigned ti=0;ti<call.buckApprovedTiles.size() && buckApproved;ti++) {
++                    const uint32_t tile=call.buckApprovedTiles[ti];
++                    const uint64_t expected=call.buckApprovedRole==8 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==7 ? 0xd756b32347c446d4ull : call.buckApprovedRole==6 ? 0x557adbd991a4b384ull : call.buckApprovedRole==5 ? 0xbf4105c6af994dfaull : call.buckApprovedRole==4 ?
++                        (ti==3 ? 0x401f47deb298571bull : 0xfd718c14ed7dea12ull) :
++                        (call.buckApprovedRole==3 ? 0x4255434b47525301ull : 0x4255434b50414401ull);
++                    buckApproved=tile<drawData.callTiles.size() && drawData.callTiles[tile].tmemHashOrID==expected;
++                }
++                if (buckApproved && call.buckApprovedRole==2) { globalCallIndex++; continue; }
++                if (buckApproved) {
++                    static thread_local std::array<unsigned,9> meshDraws{};
++                    if (call.buckApprovedRole<meshDraws.size() && meshDraws[call.buckApprovedRole]++<8) std::fprintf(stderr,"BUCK APPROVED GPU draw role=%u v=%u start=%u params=%u raw=%u scissor=%d,%d,%d,%d\n",
++                        unsigned(call.buckApprovedRole),call.buckApprovedCount*3,call.buckApprovedStart,call.buckApprovedParams,rawTriVertexCount,
++                        call.callDesc.scissorRect.ulx,call.callDesc.scissorRect.uly,call.callDesc.scissorRect.lrx,call.callDesc.scissorRect.lry);
++                }
++                const bool buckArchOverlay=buckApproved && (call.buckApprovedRole==6 || call.buckApprovedRole==7 || call.buckApprovedRole==8);
++                if (buckArchOverlay) buckApproved=false;
++                const auto &visualShader = buckApproved ? call.buckApprovedShade : call.shaderDesc;
++                renderIndices.instanceIndex = buckApproved ? call.buckApprovedParams : call.callDesc.callIndex;
+                 renderIndices.faceIndicesStart = call.meshDesc.faceIndicesStart;
+                 renderIndices.rdpTileIndex = call.callDesc.tileIndex;
+                 renderIndices.rdpTileCount = call.callDesc.tileCount;
+@@ -1598,18 +1648,18 @@ namespace RT64 {
+ #               endif
+                     {
+                         auto &triangles = instanceDrawCall.triangles;
+-                        triangles.shaderDesc = call.shaderDesc;
++                        triangles.shaderDesc = visualShader;
+ 
+-                        RasterShader *gpuShader = p.ubershadersOnly ? nullptr : p.rasterShaderCache->getGPUShader(call.shaderDesc);
++                        RasterShader *gpuShader = p.ubershadersOnly ? nullptr : p.rasterShaderCache->getGPUShader(visualShader);
+                         if (gpuShader != nullptr) {
+                             triangles.pipeline = gpuShader->pipeline.get();
+                         }
+                         else {
+-                            const bool copyMode = (call.shaderDesc.otherMode.cycleType() == G_CYC_COPY);
++                            const bool copyMode = (visualShader.otherMode.cycleType() == G_CYC_COPY);
+                             triangles.pipeline = rasterShaderUber->getPipeline(
+-                                !copyMode && call.shaderDesc.otherMode.zCmp() && (call.shaderDesc.otherMode.zMode() != ZMODE_DEC),
+-                                !copyMode && call.shaderDesc.otherMode.zUpd(),
+-                                (call.shaderDesc.otherMode.cvgDst() == CVG_DST_WRAP) || (call.shaderDesc.otherMode.cvgDst() == CVG_DST_SAVE));
++                                !copyMode && visualShader.otherMode.zCmp() && (visualShader.otherMode.zMode() != ZMODE_DEC),
++                                !copyMode && visualShader.otherMode.zUpd(),
++                                (visualShader.otherMode.cvgDst() == CVG_DST_WRAP) || (visualShader.otherMode.cvgDst() == CVG_DST_SAVE));
+                         }
+                         
+                         triangles.faceCount = call.callDesc.triangleCount;
+@@ -1670,8 +1720,8 @@ namespace RT64 {
+ 
+                             if (p.postBlendNoise) {
+                                 // Indicate if post blend dither noise should be applied.
+-                                bool rgbDitherNoise = (call.shaderDesc.otherMode.rgbDither() == G_CD_NOISE);
+-                                triangles.postBlendDitherNoise = rgbDitherNoise && !call.shaderDesc.otherMode.zCmp() && !call.shaderDesc.otherMode.zUpd();
++                                bool rgbDitherNoise = (visualShader.otherMode.rgbDither() == G_CD_NOISE);
++                                triangles.postBlendDitherNoise = rgbDitherNoise && !visualShader.otherMode.zCmp() && !visualShader.otherMode.zUpd();
+                                 triangles.postBlendDitherNoiseNegative = p.postBlendNoiseNegative;
+                             }
+ 
+@@ -1688,6 +1738,13 @@ namespace RT64 {
+                             break;
+                         }
+ 
++                        if (buckApproved) {
++                            instanceDrawCall.type = InstanceDrawCall::Type::RawTriangles;
++                            triangles.faceCount = call.buckApprovedCount;
++                            triangles.indexStart = call.buckApprovedStart;
++                            triangles.vertexTestZ = false;
++                        }
++
+                         triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, invRatioScale, extOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin);
+                         
+                         if (triangles.vertexTestZ) {
+@@ -1759,6 +1816,21 @@ namespace RT64 {
+                 }
+ 
+                 instanceDrawCallVector.push_back(instanceDrawCall);
++                if (buckArchOverlay && instanceDrawCall.type==InstanceDrawCall::Type::IndexedTriangles &&
++                    !instanceDrawCall.triangles.vertexTestZ) {
++                    InstanceDrawCall drawOverlay=instanceDrawCall;
++                    drawOverlay.type=InstanceDrawCall::Type::RawTriangles;
++                    auto &ts=drawOverlay.triangles;
++                    ts.shaderDesc=call.buckApprovedShade;ts.vertexTestZ=false;ts.postBlendDitherNoise=false;
++                    ts.faceCount=call.buckApprovedCount;ts.indexStart=call.buckApprovedStart;
++                    auto *pipe=p.ubershadersOnly ? nullptr : p.rasterShaderCache->getGPUShader(ts.shaderDesc);
++                    ts.pipeline=pipe ? pipe->pipeline.get() : rasterShaderUber->getPipeline(true,true,false);
++                    auto ids=renderIndices;
++                    ids.instanceIndex=call.buckApprovedParams;ids.rdpTileCount=0;
++                    renderIndicesVector.push_back(ids);
++                    rasterScene.instanceIndices.push_back(uint32_t(instanceDrawCallVector.size()));
++                    instanceDrawCallVector.push_back(drawOverlay);
++                }
+                 globalCallIndex++;
+             }
+         }

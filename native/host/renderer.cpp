@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <chrono>
 #include <cstdlib>
+#include <string_view>
 
 namespace {
 using namespace ultramodern::renderer;
@@ -22,10 +23,15 @@ class BuckRenderer final : public RendererContext {
     unsigned long lists = 0;
     std::chrono::steady_clock::time_point last_trace = std::chrono::steady_clock::now();
 
-    void configure(const GraphicsConfig& config) {
+    void configure(const GraphicsConfig&) {
         auto& user = app->userConfig;
         using U = RT64::UserConfiguration;
-        user.aspectRatio = U::AspectRatio::Original;
+        const auto flag = [](const char* key) {
+            const char* value = std::getenv(key);
+            return value && std::string_view(value) == "1";
+        };
+        const bool classic = flag("BUCK_CLASSIC_DISPLAY");
+        user.aspectRatio = classic ? U::AspectRatio::Original : U::AspectRatio::Expand;
         user.extAspectRatio = U::AspectRatio::Original;
         user.antialiasing = U::Antialiasing::None;
         user.internalColorFormat = U::InternalColorFormat::Standard;
@@ -33,7 +39,7 @@ class BuckRenderer final : public RendererContext {
         user.refreshRate = U::RefreshRate::Manual;
         user.refreshRateTarget = kTargetPresentationFps;
         user.resolution = U::Resolution::Manual;
-        user.resolutionMultiplier = config.res_option == Resolution::Original2x ? 2.0 : 1.0;
+        user.resolutionMultiplier = (classic ? 1.0 : (flag("BUCK_LOW_RES") ? 2.0 : 4.5));
         user.downsampleMultiplier = 1;
     }
 

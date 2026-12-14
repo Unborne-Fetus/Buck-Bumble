@@ -141,7 +141,14 @@ void buck_configure_player(recomp::Configuration& config) {
         flags |= SDL_WINDOW_VULKAN;
 #endif
         const auto title = std::string("Buck Bumble  v") + buck::build_version + "  |  F1 Options";
-        window = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720, flags);
+        SDL_Rect desktop{};
+        int width = 1280, height = 720;
+        if (SDL_GetDisplayUsableBounds(0, &desktop) == 0) {
+            height = std::clamp(desktop.h - 72, 240, 1080);
+            const int desired = (desktop.w * 10 >= desktop.h * 20) ? (height * 21 / 9) : (height * 16 / 9);
+            width = std::clamp(desired, 320, std::max(320, desktop.w - 48));
+        }
+        window = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
         if (!window) fail_sdl("Creating native game window");
 #ifdef _WIN32
         SDL_SysWMinfo info{}; SDL_VERSION(&info.version);
