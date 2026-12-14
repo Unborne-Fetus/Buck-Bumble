@@ -43,7 +43,7 @@ jobs:
                 -I native/third_party -I native/include -I native/recompiled \
                 native/web/boot-handoff.c native/recompiled/func_80011070.c \
                 native/recompiled/func_800110DC.c native/recompiled/T_80013980.c \
-                native/recompiled/func_80011258.c native/recompiled/func_80011530.c \
+                native/recompiled/func_80011258.c native/recompiled/func_80011530.c native/recompiled/func_800A0BD0.c \
                 -sENVIRONMENT=node -sNODERAWFS=1 -o build/web-core/boot-handoff.js
               node build/web-core/boot-handoff.js
               node build/web-core/boot-handoff.js build/web-core/initial-window.bin

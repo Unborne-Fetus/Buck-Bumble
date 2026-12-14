@@ -107,15 +107,26 @@ void osRecvMesg_recomp(uint8_t *rdram, recomp_context *ctx) {
         (uint32_t)ctx->r5<0x80031000u || (uint32_t)ctx->r5>=0x80031f00u) abort();
     MEM_W(0,ctx->r5)=0; ctx->r2=0; dma_phase=4;
 }
-void func_800A0BD0(uint8_t *rdram, recomp_context *ctx) {
-    if (rdram!=ram || dma_phase!=4 || (uint32_t)ctx->r4!=0x8022dad0u || ctx->r5!=0x1d4c0u) abort();
-    for (uint32_t i=0;i<len;++i) if ((uint8_t)MEM_B((int64_t)i,(int64_t)(int32_t)dst)!=source_byte(i)) abort();
+void T_8002CFB0(uint8_t *rdram, recomp_context *ctx) {
+    // At this boundary the translated allocator must already have built its
+    // first free block. Later decompression/SDK work still does not run here.
+    const int64_t heap = (int32_t)0x8022dad0u;
+    const int64_t global = (int32_t)0x800e9774u;
+    if (rdram!=ram || dma_phase!=4 || (uint32_t)ctx->r4!=0x8004c5b0u ||
+        (uint32_t)ctx->r5!=0x8004c5d0u || (uint32_t)MEM_W(0,global)!=(uint32_t)heap ||
+        (uint16_t)MEM_H(0,heap)!=0x7373u || MEM_H(2,heap)!=1 ||
+        MEM_W(4,heap)!=0x1d4b0 || MEM_W(8,heap)!=0 || MEM_W(12,heap)!=0) abort();
+    for (uint32_t i=0;i<len;++i) {
+        const uint32_t address=dst+i;
+        if (address>=0x800e9774u && address<0x800e9778u) continue;
+        if ((uint8_t)MEM_B((int64_t)i,(int64_t)(int32_t)dst)!=source_byte(i)) abort();
+    }
     for (uint32_t i=0x1007c0;i<0x107e80;++i) if (ram[i]) abort();
     if (ram[0x4396f]!=0x2c || ram[0x107e80]!=0x2c) abort();
     dma_phase=5; longjmp(heap_boundary,1);
 }
 #define UNREACHED(n) void n(uint8_t *rdram,recomp_context *ctx) {(void)rdram; (void)ctx; abort();}
-UNREACHED(T_8002CFB0) UNREACHED(func_8001166C) UNREACHED(func_800543F0)
+UNREACHED(func_8001166C) UNREACHED(func_800543F0)
 UNREACHED(func_800A0AE4) UNREACHED(func_800B9A6C) UNREACHED(func_800B9AB8)
 UNREACHED(func_800B9B04) UNREACHED(osContStartReadData_recomp) UNREACHED(osViBlack_recomp)
 #undef UNREACHED
@@ -145,7 +156,7 @@ int main(int argc,char **argv) {
     if (failed || phase != 8 || !queue.ready || queue.entry != 0x80011258u)
         return 2;
     if (!game_entry_dma()) return 3;
-    printf("Native Buck game thread executed its first %s DMA and reached the heap boundary; not rendered\n",
+    printf("Native Buck game thread executed its first %s DMA and initialized the translated heap; not rendered\n",
            use_pack ? "validated pack" : "synthetic");
     return 0;
 }
