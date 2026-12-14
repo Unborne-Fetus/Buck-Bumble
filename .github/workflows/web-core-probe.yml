@@ -27,4 +27,10 @@ jobs:
                 -DBUCK_BUILD_HOST=OFF -DBUCK_BUILD_PLAYER=OFF -DBUILD_TESTING=ON
               cmake --build build/web-core --target buck_native_tests --parallel 4
               ctest --test-dir build/web-core -R "^recovered_game_code$" --output-on-failure --no-tests=error
+              emcc -O2 -std=c17 -fno-strict-aliasing -fwrapv -ffp-contract=off \
+                -I native/third_party -I native/include -I native/recompiled \
+                native/web/boot-handoff.c native/recompiled/func_80011070.c \
+                native/recompiled/func_800110DC.c native/recompiled/T_80013980.c \
+                -sENVIRONMENT=node -o build/web-core/boot-handoff.js
+              node build/web-core/boot-handoff.js
             '
