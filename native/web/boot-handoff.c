@@ -107,13 +107,12 @@ void osRecvMesg_recomp(uint8_t *rdram, recomp_context *ctx) {
         (uint32_t)ctx->r5<0x80031000u || (uint32_t)ctx->r5>=0x80031f00u) abort();
     MEM_W(0,ctx->r5)=0; ctx->r2=0; dma_phase=4;
 }
-void T_8002CFB0(uint8_t *rdram, recomp_context *ctx) {
+static void check_heap(uint8_t *rdram) {
     // At this boundary the translated allocator must already have built its
     // first free block. Later decompression/SDK work still does not run here.
     const int64_t heap = (int32_t)0x8022dad0u;
     const int64_t global = (int32_t)0x800e9774u;
-    if (rdram!=ram || dma_phase!=4 || (uint32_t)ctx->r4!=0x8004c5b0u ||
-        (uint32_t)ctx->r5!=0x8004c5d0u || (uint32_t)MEM_W(0,global)!=(uint32_t)heap ||
+    if (rdram!=ram || dma_phase!=4 || (uint32_t)MEM_W(0,global)!=(uint32_t)heap ||
         (uint16_t)MEM_H(0,heap)!=0x7373u || MEM_H(2,heap)!=1 ||
         MEM_W(4,heap)!=0x1d4b0 || MEM_W(8,heap)!=0 || MEM_W(12,heap)!=0) abort();
     for (uint32_t i=0;i<len;++i) {
@@ -123,17 +122,33 @@ void T_8002CFB0(uint8_t *rdram, recomp_context *ctx) {
     }
     for (uint32_t i=0x1007c0;i<0x107e80;++i) if (ram[i]) abort();
     if (ram[0x4396f]!=0x2c || ram[0x107e80]!=0x2c) abort();
-    dma_phase=5; longjmp(heap_boundary,1);
+    dma_phase=5;
+}
+static unsigned constructor_index;
+recomp_func_t *get_function(int32_t address) {
+    static const uint32_t expected[] = {0x800501A0u,0x80052478u,0x80064E78u,0x80086FE8u,0x800950E4u,0x8009EBB8u,0x800A9FD0u,0x800C3D6Cu};
+    static recomp_func_t *const dispatch[] = {func_800501A0,func_80052478,func_80064E78,func_80086FE8,func_800950E4,func_8009EBB8,func_800A9FD0,func_800C3D6C};
+    if (dma_phase==4) check_heap(ram);
+    // Arbitrary synthetic bytes are never dispatched as code.
+    if (!use_pack && dma_phase==5 && constructor_index==0) longjmp(heap_boundary,1);
+    if (dma_phase!=5 || constructor_index>=sizeof(expected)/sizeof(expected[0]) ||
+        (uint32_t)address!=expected[constructor_index]) abort();
+    return dispatch[constructor_index++];
+}
+void func_8001166C(uint8_t *rdram, recomp_context *ctx) {
+    (void)ctx;
+    if (rdram!=ram || !use_pack || dma_phase!=5 || constructor_index!=8) abort();
+    dma_phase=6; longjmp(heap_boundary,1);
 }
 #define UNREACHED(n) void n(uint8_t *rdram,recomp_context *ctx) {(void)rdram; (void)ctx; abort();}
-UNREACHED(func_8001166C) UNREACHED(func_800543F0)
+UNREACHED(func_800543F0)
 UNREACHED(func_800A0AE4) UNREACHED(func_800B9A6C) UNREACHED(func_800B9AB8)
 UNREACHED(func_800B9B04) UNREACHED(osContStartReadData_recomp) UNREACHED(osViBlack_recomp)
 #undef UNREACHED
 static bool game_entry_dma(void) {
     ram[0x4396f]=0x2c;
     memset(ram+0x1007c0,0x2c,0x107e81-0x1007c0);
-    if (setjmp(heap_boundary)!=0) return dma_phase==5;
+    if (setjmp(heap_boundary)!=0) return dma_phase==(use_pack?6u:5u);
     recomp_context game={0}; game.r29=(int32_t)queue.stack; game.r4=(int32_t)queue.argument;
     func_80011258(ram,&game);
     return false;
@@ -156,7 +171,7 @@ int main(int argc,char **argv) {
     if (failed || phase != 8 || !queue.ready || queue.entry != 0x80011258u)
         return 2;
     if (!game_entry_dma()) return 3;
-    printf("Native Buck game thread executed its first %s DMA and initialized the translated heap; not rendered\n",
-           use_pack ? "validated pack" : "synthetic");
+    puts(use_pack ? "Native Buck boot ran the original heap and eight constructors; hardware initialization and rendering not entered" :
+                    "Native Buck synthetic DMA and translated heap probe passed without dispatching untrusted data");
     return 0;
 }

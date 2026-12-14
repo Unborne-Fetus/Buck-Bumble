@@ -44,6 +44,21 @@ jobs:
                 native/web/boot-handoff.c native/recompiled/func_80011070.c \
                 native/recompiled/func_800110DC.c native/recompiled/T_80013980.c \
                 native/recompiled/func_80011258.c native/recompiled/func_80011530.c native/recompiled/func_800A0BD0.c \
+                native/recompiled/T_8002CFB0.c \
+                native/recompiled/func_800501A0.c \
+                native/recompiled/func_80052478.c \
+                native/recompiled/func_80064E78.c \
+                native/recompiled/func_80086FE8.c \
+                native/recompiled/func_800950E4.c \
+                native/recompiled/func_8009EBB8.c \
+                native/recompiled/func_800A9FD0.c \
+                native/recompiled/func_800C3D6C.c \
+                native/recompiled/func_80096AE0.c \
+                native/recompiled/func_8009FA14.c \
+                native/recompiled/func_8009FABC.c \
+                native/recompiled/func_8009FAF4.c \
+                native/recompiled/func_800A0B90.c \
+                native/recompiled/func_8009C9E4.c \
                 -sENVIRONMENT=node -sNODERAWFS=1 -o build/web-core/boot-handoff.js
               node build/web-core/boot-handoff.js
               node build/web-core/boot-handoff.js build/web-core/initial-window.bin
