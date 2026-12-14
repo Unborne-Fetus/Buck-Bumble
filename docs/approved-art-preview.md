@@ -15,3 +15,8 @@ approved paving texture with a restrained raised profile. The model is limited
 to verified floor faces and does not alter collision. Other objects that share
 the original tile retain that tile. This package is the Windows native preview;
 the browser renderer is not modified by it.
+
+A separate native menu pass draws eligible non-depth 2D artwork at the full UI
+sampling rate and filters its edges. This keeps the original artwork, lettering
+and layout, including the animated selection highlight. The 3D scene is not
+sharpened by this pass. Use BUCK_CLASSIC_DISPLAY=1 for original UI sampling.
