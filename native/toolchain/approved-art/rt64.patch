@@ -731,12 +731,12 @@ diff --git a/src/render/rt64_vi_renderer.cpp b/src/render/rt64_vi_renderer.cpp
          hlslpp::float2 fbHdRegion;
          getViewportAndScissor(p.swapChain, *p.vi, p.resolutionScale, p.downsamplingScale, viewport, scissor, fbHdRegion);
 +        // The original cartridge did not clear its outer overscan when RT64
-+        // expands the 3D projection. Mask the small fringe at 21:9 and wider
++        // expands the 3D projection. Mask the small fringe on widened displays
 +        // without changing the viewport, geometry proportions, or HUD.
 +        const int width = int(p.swapChain->getWidth());
 +        const int height = int(p.swapChain->getHeight());
-+        if ((height > 0) && (width / 2 >= height) &&
-+            (float(p.resolutionScale.x) > 1.5f * float(p.resolutionScale.y))) {
++        if ((height > 0) &&
++            (float(p.resolutionScale.x) > 1.10f * float(p.resolutionScale.y))) {
 +            const int horizontalSafe = width / 25;
 +            const int verticalSafe = height * 3 / 40;
 +            scissor = RenderRect(std::max(scissor.left, horizontalSafe),
