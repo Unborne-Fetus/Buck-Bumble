@@ -84,9 +84,11 @@
                 return entry.source==c.tileIndex && entry.aliasHash==isolatedHash;
             });
             if (scope==buckSurfaceScopes.end()) {
-                if (buckSurfaceScopes.size()>=32) continue;
+                if (buckSurfaceScopes.size()>=32 || d.callTiles.size()!=d.rdpTiles.size()) continue;
                 const uint32_t clone=uint32_t(d.callTiles.size());
+                const auto rdpTile=d.rdpTiles[c.tileIndex];
                 d.callTiles.push_back(tile);
+                d.rdpTiles.push_back(rdpTile);
                 buckSurfaceScopes.push_back({c.tileIndex,clone,sourceHash,isolatedHash,"OUTPOST"});
                 c.tileIndex=clone;
             } else {
