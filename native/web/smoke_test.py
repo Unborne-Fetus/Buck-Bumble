@@ -60,12 +60,18 @@ def ocr(page):
     title_row = rgb.crop((140, 205, 500, 270)).resize((1080, 195))
     silver = Image.new('L', title_row.size)
     silver.putdata([0 if min(pixel)>120 and max(pixel)-min(pixel)<50 else 255 for pixel in title_row.get_flattened_data()])
+    # The mission pause menu overlays gold lettering on a moving 3D scene.
+    # Color-separate its mission-only item from the sky, terrain, and player.
+    pause_row = rgb.crop((140, 150, 500, 198))
+    gold = Image.new('L', pause_row.size)
+    gold.putdata([0 if r>90 and g>80 and b<min(r,g)*.65 else 255 for r,g,b in pause_row.get_flattened_data()])
+    gold = gold.resize((1080, 144))
     words = []
     with tempfile.TemporaryDirectory() as folder:
-        for index, source in enumerate((image, image.point(lambda value: 0 if value > 122 else 255), silver)):
+        for index, source in enumerate((image, image.point(lambda value: 0 if value > 122 else 255), silver, gold)):
             path = Path(folder) / f'ocr-{index}.png'
             source.save(path)
-            result = subprocess.run(['tesseract', str(path), 'stdout', '--psm', '7' if index == 2 else '11'], capture_output=True, text=True, timeout=25, check=True, env={**os.environ, 'OMP_THREAD_LIMIT':'1', 'OMP_NUM_THREADS':'1'})
+            result = subprocess.run(['tesseract', str(path), 'stdout', '--psm', '7' if index >= 2 else '11'], capture_output=True, text=True, timeout=25, check=True, env={**os.environ, 'OMP_THREAD_LIMIT':'1', 'OMP_NUM_THREADS':'1'})
             words.append(result.stdout.upper())
     text='\n'.join(words)
     (args.artifacts/'latest-ocr.txt').write_text(text)
@@ -131,10 +137,17 @@ try:
         key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
         key(page, 'w', 800);key(page, 'Space', 800)
-        for _ in range(8):
+        for attempt in range(8):
             key(page, 'Enter');page.wait_for_timeout(1000)
-            words = ocr(page)
+            # Read settled pause frames before toggling Start again. A missed
+            # OCR frame must not immediately unpause the menu being inspected.
+            for _ in range(3):
+                words = ocr(page)
+                if re.search(r'REVIEW\s+BRIEFING|RESTART\s+MISSION', words): break
+                page.wait_for_timeout(500)
             if re.search(r'REVIEW\s+BRIEFING|RESTART\s+MISSION', words): break
+            (args.artifacts/f'pause-attempt-{attempt+1}.png').write_bytes(capture_canvas(page))
+            print('Awaiting mission pause:', words.replace('\n',' ')[:180], flush=True)
             page.wait_for_timeout(750)
         else: raise AssertionError(f'In-mission pause menu not recognized: {words}')
         snapshot(page, 'mission-pause-menu')
