@@ -48,7 +48,7 @@ emscripten_fiber_t root_fiber;
 Thread* current=nullptr;
 uint64_t turns=0,vis=0;
 unsigned lists=0,audio_tasks=0;
-double began=0,slice_started=0,next_vi=0,audio_until=0;
+double began=0,slice_started=0,next_vi=0,audio_until=0,paused_at=0,paused_time=0;
 uint32_t task_address=0,next_framebuffer=0,current_framebuffer=0;
 unsigned audio_frequency=32000,vi_interval=1;
 unsigned buttons=0,latched_buttons=0;int stick_x=0,stick_y=0;
@@ -153,7 +153,12 @@ uint32_t buck_cartridge_u32(uint32_t address) {
 }
 EMSCRIPTEN_KEEPALIVE void buck_web_input(unsigned value,int x,int y) { latched_buttons|=value&~buttons;buttons=value;stick_x=std::clamp(x,-80,80);stick_y=std::clamp(y,-80,80); }
 EMSCRIPTEN_KEEPALIVE void buck_web_clear_input() { buttons=latched_buttons=0;stick_x=stick_y=0; }
-EMSCRIPTEN_KEEPALIVE void buck_web_pause(int value) { paused=value!=0; }
+EMSCRIPTEN_KEEPALIVE void buck_web_pause(int value) {
+    const bool next=value!=0;
+    if(next && !paused)paused_at=emscripten_get_now();
+    if(!next && paused)paused_time+=emscripten_get_now()-paused_at;
+    paused=next;
+}
 EMSCRIPTEN_KEEPALIVE unsigned buck_web_lists() { return lists; }
 EMSCRIPTEN_KEEPALIVE unsigned buck_web_audio_tasks() { return audio_tasks; }
 }
@@ -184,8 +189,8 @@ SDK(osInvalDCache_recomp) {} SDK(osInvalICache_recomp) {} SDK(osWritebackDCache_
 SDK(__osDisableInt_recomp) { ctx->r2=ctx->status_reg&1;ctx->status_reg&=~1u; }
 SDK(__osRestoreInt_recomp) { ctx->status_reg|=uint32_t(ctx->r4)&1; }
 SDK(osSetIntMask_recomp) { ctx->r2=0; }
-SDK(osGetTime_recomp) { uint64_t ticks=uint64_t((emscripten_get_now()-began)*46875.0);ctx->r2=int32_t(ticks>>32);ctx->r3=int32_t(ticks);maybe_yield(); }
-SDK(osGetCount_recomp) { ctx->r2=uint32_t(uint64_t((emscripten_get_now()-began)*46875.0));maybe_yield(); }
+SDK(osGetTime_recomp) { uint64_t ticks=uint64_t((emscripten_get_now()-began-paused_time)*46875.0);ctx->r2=int32_t(ticks>>32);ctx->r3=int32_t(ticks);maybe_yield(); }
+SDK(osGetCount_recomp) { ctx->r2=uint32_t(uint64_t((emscripten_get_now()-began-paused_time)*46875.0));maybe_yield(); }
 SDK(osContInit_recomp) { write8(uint32_t(ctx->r5),1);status(uint32_t(ctx->r6));ctx->r2=0; }
 SDK(osContReset_recomp) { status(uint32_t(ctx->r5));ctx->r2=0; }
 SDK(osContStartQuery_recomp) { event(5);ctx->r2=0;maybe_yield(); }
@@ -201,7 +206,14 @@ SDK(osViSetMode_recomp) {
     vi[0]=read32(p+4);vi[2]=read32(p+8);vi[5]=read32(p+12);vi[6]=read32(p+16);vi[7]=read32(p+20);vi[8]=read32(p+24);vi[9]=read32(p+28);vi[12]=read32(p+32);
     vi[13]=read32(p+44);vi[10]=read32(p+48);vi[11]=read32(p+52);vi[3]=read32(p+56);
 }
-SDK(osViSetSpecialFeatures_recomp) { unsigned f=uint32_t(ctx->r4);if(f&1)vi[0]|=8;if(f&2)vi[0]&=~8u;if(f&4)vi[0]|=16;if(f&8)vi[0]&=~16u; }
+SDK(osViSetSpecialFeatures_recomp) {
+    const unsigned f=uint32_t(ctx->r4);
+    // SDK feature flags are paired enable/disable requests, not VI register bits.
+    for(const auto [enable,bit]:std::array<std::pair<unsigned,unsigned>,4>{{{1,8},{4,4},{16,16},{64,0x10000}}}) {
+        if(f&enable)vi[0]|=bit;
+        if(f&(enable<<1))vi[0]&=~bit;
+    }
+}
 SDK(osViSwapBuffer_recomp) { next_framebuffer=uint32_t(ctx->r4); }
 SDK(osViGetCurrentFramebuffer_recomp) { ctx->r2=int32_t(current_framebuffer); }
 SDK(osViGetNextFramebuffer_recomp) { ctx->r2=int32_t(next_framebuffer); }

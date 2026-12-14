@@ -29,8 +29,20 @@ on the player's computer. Saves use IndexedDB at `/persist/controller1.mpk` and
 synchronize automatically after file changes. Clearing site data clears saves.
 
 Keyboard: WASD stick, J A, K B, Space Z, Enter Start, Q/E L/R, arrows C buttons.
+Press J to skip the story, select Start 1P Game, and continue past the original
+accessory notice. Enter opens the in-game pause menu.
 The browser renders at the original resolution and scales to the window. It uses the original graphics; the desktop RT64 mesh-replacement
 and ultrawide features are specific to that renderer.
+
+The browser check exercises the original title, Shock Strike briefing and first
+mission, keyboard movement/fire, non-silent audio, host pause/resume, and the
+32 KiB Controller Pak surviving a reload. Mission completion and later levels
+remain unvalidated. To repeat the check, install `requirements-test.txt`,
+Playwright Chromium and Tesseract, then run:
+
+```sh
+python native/web/smoke_test.py --directory dist/web --artifacts test-results/web
+```
 
 `BUCK_WEB_HEADLESS=ON` selects a graphics-free core boot diagnostic. Run its
 `buck_web.js --probe` under Node from the build directory. It verifies compiled

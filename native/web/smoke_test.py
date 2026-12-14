@@ -40,26 +40,42 @@ def capture_canvas(page):
     data = page.evaluate('document.querySelector("#canvas").toDataURL("image/png")')
     return base64.b64decode(data.split(',', 1)[1])
 
+def title_pixels(page):
+    # The menu's silver selection pulses through green and gold. Its cover-art
+    # layout stays constant, so also recognize the real rendered title visually.
+    image = Image.open(io.BytesIO(capture_canvas(page))).convert('L').resize((16, 16))
+    pixels = list(image.get_flattened_data())
+    mean = sum(pixels)/len(pixels)
+    fingerprint = sum((value>mean)<<i for i,value in enumerate(pixels))
+    reference = 0x3c00fe00ff00ff81ff81ff81ff837f013f01fb81ff81ff01ff007e00000
+    return (fingerprint ^ reference).bit_count() <= 12
+
 def ocr(page):
     capture = capture_canvas(page)
     (args.artifacts/'latest.png').write_bytes(capture)
-    image = ImageOps.autocontrast(Image.open(io.BytesIO(capture)).convert('L').resize((1280, 960))).filter(ImageFilter.SHARPEN)
+    rgb = Image.open(io.BytesIO(capture)).convert('RGB').resize((640, 480))
+    image = ImageOps.autocontrast(rgb.convert('L').resize((1280, 960))).filter(ImageFilter.SHARPEN)
+    # The selected title item is silver over a detailed cover illustration.
+    # Isolate that lettering; luminance alone loses it in the background art.
+    title_row = rgb.crop((140, 205, 500, 270)).resize((1080, 195))
+    silver = Image.new('L', title_row.size)
+    silver.putdata([0 if min(pixel)>120 and max(pixel)-min(pixel)<50 else 255 for pixel in title_row.get_flattened_data()])
     words = []
     with tempfile.TemporaryDirectory() as folder:
-        for index, source in enumerate((image, image.point(lambda value: 0 if value > 122 else 255))):
+        for index, source in enumerate((image, image.point(lambda value: 0 if value > 122 else 255), silver)):
             path = Path(folder) / f'ocr-{index}.png'
             source.save(path)
-            result = subprocess.run(['tesseract', str(path), 'stdout', '--psm', '11'], capture_output=True, text=True, timeout=25, check=True, env={**os.environ, 'OMP_THREAD_LIMIT':'1', 'OMP_NUM_THREADS':'1'})
+            result = subprocess.run(['tesseract', str(path), 'stdout', '--psm', '7' if index == 2 else '11'], capture_output=True, text=True, timeout=25, check=True, env={**os.environ, 'OMP_THREAD_LIMIT':'1', 'OMP_NUM_THREADS':'1'})
             words.append(result.stdout.upper())
     text='\n'.join(words)
     (args.artifacts/'latest-ocr.txt').write_text(text)
     (args.artifacts/'latest.png').write_bytes(capture)
     return text
 
-def key(page, name):
+def key(page, name, hold=80):
     page.locator('#canvas').focus()
     page.keyboard.down(name)
-    page.wait_for_timeout(600)
+    page.wait_for_timeout(hold)
     page.keyboard.up(name)
 
 def snapshot(page, name):
@@ -83,17 +99,17 @@ try:
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_audio_tasks() >= 4', timeout=30000)
         assert page.evaluate('crossOriginIsolated') is False, 'Test must cover ordinary static hosting without isolation headers'
         snapshot(page, 'boot')
-        title = re.compile(r'START\s*([1IL2Z](\s*P|\s+PLAYER))\s*GAME|LOAD\s+GAME')
-        deadline, skips, words = time.monotonic()+600, 0, ''
+        title = re.compile(r'ST[AE]RT\s*([14AIL2Z](\s*P|\s+PLAYER))\s*G[AE]ME|LOAD\s+GAME')
+        deadline, skips, words = time.monotonic()+180, 0, ''
         last_report=0
         while time.monotonic() < deadline:
             words = ocr(page)
-            if title.search(words): break
+            if title.search(words) or title_pixels(page): break
             if time.monotonic()-last_report>15:
                 last_report=time.monotonic()
                 print('Awaiting title:', words.replace('\n',' ')[:150], page.evaluate('({lists:Module._buck_web_lists(),audio:Module._buck_web_audio_tasks()})'), flush=True)
-            if skips < 2 and re.search(r'MICAL\s+SPILL|EVIL\s+HERD|THIS\s+THREAT', words):
-                key(page, 'Enter' if skips == 0 else 'j');skips += 1
+            if skips == 0 and re.search(r'RURAL\s+ENGLAND|MICAL\s+SPILL|EVIL\s+HERD|THIS\s+THREAT', words):
+                key(page, 'j');skips += 1
                 page.wait_for_timeout(1500)
             elif re.search(r'PRESS\s+START|PUSH\s+START', words): key(page, 'Enter')
             page.wait_for_timeout(1000)
@@ -102,15 +118,19 @@ try:
         image = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
         assert len(image.getcolors(image.width*image.height) or []) >= 24, 'Game canvas lacks real rendered detail'
         key(page, 'j')
+        accessory_notice = False
         for _ in range(30):
             words = ocr(page)
             if re.search(r'SHOCK[\s\W]*STRIKE', words): break
+            if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
+                snapshot(page, 'controller-pak-notice')
+                key(page, 'j');accessory_notice = True
             page.wait_for_timeout(700)
         else: raise AssertionError(f'Mission briefing not recognized: {words}')
         snapshot(page, 'shock-strike-briefing')
         key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
-        key(page, 'w');key(page, 'Space')
+        key(page, 'w', 800);key(page, 'Space', 800)
         for _ in range(8):
             key(page, 'Enter');page.wait_for_timeout(1000)
             words = ocr(page)
