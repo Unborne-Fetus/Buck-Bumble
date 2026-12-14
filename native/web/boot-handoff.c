@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
+#include <stdlib.h>
+#include <setjmp.h>
 
 // The translated boot code uses original word-swizzled N64 RAM and o32 slots.
 _Alignas(8) static uint8_t ram[4u * 1024u * 1024u];
@@ -67,6 +69,52 @@ void pause_self(uint8_t *rdram) {
     phase = 8;
 }
 
+
+static jmp_buf heap_boundary;
+static unsigned dma_phase;
+static const uint32_t len=0xbce50u, src=0x205b0u, dst=0x80043970u;
+static uint8_t fixture(uint32_t i) { return (uint8_t)(i*13u+(i>>11)+79u); }
+void osCreateMesgQueue_recomp(uint8_t *rdram, recomp_context *ctx) {
+    if (rdram!=ram || dma_phase!=0 || (uint32_t)ctx->r4!=0x80035f10u || (uint32_t)ctx->r5!=0x80036308u || ctx->r6!=1) abort();
+    dma_phase=1;
+}
+void osInvalDCache_recomp(uint8_t *rdram, recomp_context *ctx) {
+    if (rdram!=ram || dma_phase!=1 || (uint32_t)ctx->r4!=dst || ctx->r5!=len) abort();
+    dma_phase=2;
+}
+void osPiStartDma_recomp(uint8_t *rdram, recomp_context *ctx) {
+    if (rdram!=ram || dma_phase!=2 || (uint32_t)ctx->r4!=0x8002f9b0u || ctx->r5 || ctx->r6 ||
+        (uint32_t)ctx->r7!=0xb0000000u+src || (uint32_t)MEM_W(0x10,ctx->r29)!=dst ||
+        (uint32_t)MEM_W(0x14,ctx->r29)!=len || (uint32_t)MEM_W(0x18,ctx->r29)!=0x80035f10u) abort();
+    for (uint32_t i=0;i<len;++i) MEM_B((int64_t)i,(int64_t)(int32_t)dst)=fixture(src+i);
+    dma_phase=3; ctx->r2=0;
+}
+void osRecvMesg_recomp(uint8_t *rdram, recomp_context *ctx) {
+    if (rdram!=ram || dma_phase!=3 || (uint32_t)ctx->r4!=0x80035f10u || ctx->r6!=1 ||
+        (uint32_t)ctx->r5<0x80031000u || (uint32_t)ctx->r5>=0x80031f00u) abort();
+    MEM_W(0,ctx->r5)=0; ctx->r2=0; dma_phase=4;
+}
+void func_800A0BD0(uint8_t *rdram, recomp_context *ctx) {
+    if (rdram!=ram || dma_phase!=4 || (uint32_t)ctx->r4!=0x8022dad0u || ctx->r5!=0x1d4c0u) abort();
+    for (uint32_t i=0;i<len;++i) if ((uint8_t)MEM_B((int64_t)i,(int64_t)(int32_t)dst)!=fixture(src+i)) abort();
+    for (uint32_t i=0x1007c0;i<0x107e80;++i) if (ram[i]) abort();
+    if (ram[0x4396f]!=0x2c || ram[0x107e80]!=0x2c) abort();
+    dma_phase=5; longjmp(heap_boundary,1);
+}
+#define UNREACHED(n) void n(uint8_t *rdram,recomp_context *ctx) {(void)rdram; (void)ctx; abort();}
+UNREACHED(T_8002CFB0) UNREACHED(func_8001166C) UNREACHED(func_800543F0)
+UNREACHED(func_800A0AE4) UNREACHED(func_800B9A6C) UNREACHED(func_800B9AB8)
+UNREACHED(func_800B9B04) UNREACHED(osContStartReadData_recomp) UNREACHED(osViBlack_recomp)
+#undef UNREACHED
+static bool game_entry_dma(void) {
+    ram[0x4396f]=0x2c;
+    memset(ram+0x1007c0,0x2c,0x107e81-0x1007c0);
+    if (setjmp(heap_boundary)!=0) return dma_phase==5;
+    recomp_context game={0}; game.r29=(int32_t)queue.stack; game.r4=(int32_t)queue.argument;
+    func_80011258(ram,&game);
+    return false;
+}
+
 int main(void) {
     memset(ram + 0x2f9b0, 0, 0x43970 - 0x2f9b0);
     recomp_context initial = {0};
@@ -74,8 +122,7 @@ int main(void) {
     func_80011070(ram, &initial);
     if (failed || phase != 3 || !queue.ready || (uint32_t)initial.r29 != 0x803ffff0u)
         return 1;
-    // Run the real first worker. A production browser scheduler is still needed
-    // to run the next thread and dispatch its queues, events, audio, and video.
+    // Run the actual boot worker, then the bounded game-thread DMA probe.
     recomp_context boot_thread = {0};
     boot_thread.r29 = (int32_t)queue.stack;
     boot_thread.r4 = (int32_t)queue.argument;
@@ -83,6 +130,7 @@ int main(void) {
     func_800110DC(ram, &boot_thread);
     if (failed || phase != 8 || !queue.ready || queue.entry != 0x80011258u)
         return 2;
-    puts("Native Buck startup executed through the first boot worker; game thread queued, not rendered");
+    if (!game_entry_dma()) return 3;
+    puts("Native Buck game thread executed its first synthetic DMA and reached the heap boundary; not rendered");
     return 0;
 }
