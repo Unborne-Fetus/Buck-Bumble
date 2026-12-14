@@ -73,7 +73,20 @@ void pause_self(uint8_t *rdram) {
 static jmp_buf heap_boundary;
 static unsigned dma_phase;
 static const uint32_t len=0xbce50u, src=0x205b0u, dst=0x80043970u;
+static uint8_t incoming[0xbce50u];
+static bool use_pack;
 static uint8_t fixture(uint32_t i) { return (uint8_t)(i*13u+(i>>11)+79u); }
+static uint8_t source_byte(uint32_t i) { return use_pack ? incoming[i] : fixture(src+i); }
+static bool read_asset_window(const char *path) {
+    FILE *stream=fopen(path,"rb");
+    if (!stream) return false;
+    const size_t count=fread(incoming,1,sizeof(incoming),stream);
+    const int trailing=fgetc(stream);
+    const bool exact=count==sizeof(incoming) && trailing==EOF && !ferror(stream);
+    fclose(stream);
+    use_pack=exact;
+    return exact;
+}
 void osCreateMesgQueue_recomp(uint8_t *rdram, recomp_context *ctx) {
     if (rdram!=ram || dma_phase!=0 || (uint32_t)ctx->r4!=0x80035f10u || (uint32_t)ctx->r5!=0x80036308u || ctx->r6!=1) abort();
     dma_phase=1;
@@ -86,7 +99,7 @@ void osPiStartDma_recomp(uint8_t *rdram, recomp_context *ctx) {
     if (rdram!=ram || dma_phase!=2 || (uint32_t)ctx->r4!=0x8002f9b0u || ctx->r5 || ctx->r6 ||
         (uint32_t)ctx->r7!=0xb0000000u+src || (uint32_t)MEM_W(0x10,ctx->r29)!=dst ||
         (uint32_t)MEM_W(0x14,ctx->r29)!=len || (uint32_t)MEM_W(0x18,ctx->r29)!=0x80035f10u) abort();
-    for (uint32_t i=0;i<len;++i) MEM_B((int64_t)i,(int64_t)(int32_t)dst)=fixture(src+i);
+    for (uint32_t i=0;i<len;++i) MEM_B((int64_t)i,(int64_t)(int32_t)dst)=source_byte(i);
     dma_phase=3; ctx->r2=0;
 }
 void osRecvMesg_recomp(uint8_t *rdram, recomp_context *ctx) {
@@ -96,7 +109,7 @@ void osRecvMesg_recomp(uint8_t *rdram, recomp_context *ctx) {
 }
 void func_800A0BD0(uint8_t *rdram, recomp_context *ctx) {
     if (rdram!=ram || dma_phase!=4 || (uint32_t)ctx->r4!=0x8022dad0u || ctx->r5!=0x1d4c0u) abort();
-    for (uint32_t i=0;i<len;++i) if ((uint8_t)MEM_B((int64_t)i,(int64_t)(int32_t)dst)!=fixture(src+i)) abort();
+    for (uint32_t i=0;i<len;++i) if ((uint8_t)MEM_B((int64_t)i,(int64_t)(int32_t)dst)!=source_byte(i)) abort();
     for (uint32_t i=0x1007c0;i<0x107e80;++i) if (ram[i]) abort();
     if (ram[0x4396f]!=0x2c || ram[0x107e80]!=0x2c) abort();
     dma_phase=5; longjmp(heap_boundary,1);
@@ -115,7 +128,8 @@ static bool game_entry_dma(void) {
     return false;
 }
 
-int main(void) {
+int main(int argc,char **argv) {
+    if (argc>2 || (argc==2 && !read_asset_window(argv[1]))) return 4;
     memset(ram + 0x2f9b0, 0, 0x43970 - 0x2f9b0);
     recomp_context initial = {0};
     initial.r29 = (int32_t)0x803ffff0u;
@@ -131,6 +145,7 @@ int main(void) {
     if (failed || phase != 8 || !queue.ready || queue.entry != 0x80011258u)
         return 2;
     if (!game_entry_dma()) return 3;
-    puts("Native Buck game thread executed its first synthetic DMA and reached the heap boundary; not rendered");
+    printf("Native Buck game thread executed its first %s DMA and reached the heap boundary; not rendered\n",
+           use_pack ? "validated pack" : "synthetic");
     return 0;
 }

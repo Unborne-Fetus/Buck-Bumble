@@ -18,6 +18,18 @@ jobs:
         env:
           BUCK_VERIFY_EXISTING_PACK: native/assets/buck-usa.bba
         run: node --test native/web/asset-pack.test.mjs
+      - name: Prepare the already-approved asset window for CI only
+        run: |
+          mkdir -p build/web-core
+          node --input-type=module <<'JS'
+          import { readFile, writeFile } from 'node:fs/promises';
+          import { decodeBuckAssetPack } from './native/web/asset-pack.mjs';
+          const pack = new Uint8Array(await readFile('native/assets/buck-usa.bba'));
+          const expanded = await decodeBuckAssetPack(pack.buffer);
+          const window = new Uint8Array(expanded.buffer ?? expanded).subarray(0x205b0, 0xdd400);
+          if (window.length !== 0xbce50 || !window.some(Boolean)) throw Error('Invalid initial asset window');
+          await writeFile('build/web-core/initial-window.bin',window);
+          JS
       - name: Compile and execute the recovered game-core tests as WebAssembly
         run: |
           docker run --rm --user "$(id -u):$(id -g)" \
@@ -32,6 +44,8 @@ jobs:
                 native/web/boot-handoff.c native/recompiled/func_80011070.c \
                 native/recompiled/func_800110DC.c native/recompiled/T_80013980.c \
                 native/recompiled/func_80011258.c native/recompiled/func_80011530.c \
-                -sENVIRONMENT=node -o build/web-core/boot-handoff.js
+                -sENVIRONMENT=node -sNODERAWFS=1 -o build/web-core/boot-handoff.js
               node build/web-core/boot-handoff.js
+              node build/web-core/boot-handoff.js build/web-core/initial-window.bin
+              if node build/web-core/boot-handoff.js /dev/null; then exit 1; fi
             '
