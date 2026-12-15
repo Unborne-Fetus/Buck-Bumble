@@ -345,10 +345,10 @@ try:
             assert page.evaluate('Module._buck_web_lists()')==still
             assert not requests
             box.locator('[type=submit]').click()
-            box.get_by_role('status').get_by_text('Report sent.').wait_for(timeout=15000)
+            page.wait_for_function('document.querySelector("#buck-report [role=status]").textContent === "Report sent."',timeout=15000)
             assert len(requests)==1
             req=requests[0]; data=json.loads(req.post_data)
-            assert req.method=='POST' and req.headers['authorization']=='Bearer qa-upload-only-test'
+            assert req.method=='POST' and req.all_headers()['authorization']=='Bearer qa-upload-only-test'
             assert req.headers['x-playtest-sha256']==hashlib.sha256(req.post_data_buffer).hexdigest()
             assert re.fullmatch(r'[a-f0-9]{32}',data.pop('id'))
             assert re.fullmatch(r'(?:[a-f0-9]{40}|0\\.0\\.0-local)',data.pop('version'))
