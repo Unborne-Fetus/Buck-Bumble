@@ -180,7 +180,7 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
         minZ=std::min(minZ,l[2]);maxZ=std::max(maxZ,l[2]);
     }
     if (!(maxX-minX>195.f && maxX-minX<375.f && maxZ-minZ>195.f && maxZ-minZ<375.f)) return;
-    const auto& A=drawer.getVertex(ia);
+    const auto A=*drawer.getVertexPtr(ia);
     const auto aligned=buckPadTransform({v[0]->local[0],v[0]->local[1],v[0]->local[2],1.f},v[0]->matrix);
     if(A.modify||A.HWLight||A.w<=.5f||std::abs(A.x-aligned[0])>.5f||
        std::abs(A.y-aligned[1])>.5f||std::abs(A.z-aligned[2])>.5f||std::abs(A.w-aligned[3])>.5f) return;
@@ -218,7 +218,8 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
     }
     if(!used) return;
     const auto combine=gDP.combine;
-    const auto hi=gDP.otherMode.h,lo=gDP.otherMode.l,geometry=gSP.geometryMode;
+    const auto hi=gDP.otherMode.h,lo=gDP.otherMode.l;
+    const auto geometry=gSP.geometryMode;
     gDP.otherMode.cycleType=G_CYC_1CYCLE;
     gDP.otherMode.l=0x00552058u; // preserve stock depth; no depth writes from supplemental mesh
     gSP.geometryMode&=~G_CULL_BOTH;
