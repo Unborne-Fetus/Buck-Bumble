@@ -18,6 +18,10 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+namespace buck { void show_manual_report_windows(HWND parent); }
+#endif
+
 namespace {
 SDL_Window* window = nullptr;
 buck::SdlGamepad gamepad;
@@ -171,6 +175,24 @@ void buck_configure_player(recomp::Configuration& config) {
                 focus_lost = true;
                 continue;
             }
+#ifdef _WIN32
+            if (event.type==SDL_KEYDOWN && !event.key.repeat && event.key.windowID==window_id &&
+                event.key.keysym.scancode==SDL_SCANCODE_N && (event.key.keysym.mod&(KMOD_CTRL|KMOD_ALT|KMOD_GUI))==0 &&
+                SDL_GetKeyboardFocus()==window) {
+                {
+                    std::lock_guard lock(input_mutex);
+                    input.submit(0,0,buck::ControllerState{},false);
+                }
+                SDL_SysWMinfo info{};SDL_VERSION(&info.version);
+                if(SDL_GetWindowWMInfo(window,&info))buck::show_manual_report_windows(info.info.win.window);
+                SDL_PumpEvents();
+                SDL_ResetKeyboard();
+                SDL_FlushEvents(SDL_KEYDOWN,SDL_KEYUP);
+                presses=0;
+                focus_lost=true;
+                continue;
+            }
+#endif
             if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) ultramodern::quit();
             if (event.type == SDL_WINDOWEVENT && event.window.windowID == window_id &&
                 event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {

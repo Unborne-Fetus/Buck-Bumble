@@ -66,7 +66,7 @@ jobs:
       - name: Configure native player with Clang
         run: cmake -S . -B build/player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Build game, renderer and compiled audio DSP
-        run: cmake --build build/player --target buck_bumble buck_native_tests buck_platform_tests buck_asset_tests buck_pak_tests buck_sdl_tests --parallel 3
+        run: cmake --build build/player --target buck_bumble buck_native_tests buck_platform_tests buck_asset_tests buck_pak_tests buck_sdl_tests buck_report_windows_test --parallel 3
       - name: Verify reconstructed routines
         run: ctest --test-dir build/player --output-on-failure
       - name: Verify executable and runtime DLLs load

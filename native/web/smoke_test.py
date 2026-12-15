@@ -3,6 +3,7 @@
 import argparse
 import base64
 import functools
+import hashlib
 import http.server
 import io
 import json
@@ -22,6 +23,7 @@ parser.add_argument('--url')
 parser.add_argument('--artifacts', type=Path, default=Path('test-results/web'))
 parser.add_argument('--chromium')
 parser.add_argument('--outpost', action='store_true')
+parser.add_argument('--manual-report', action='store_true')
 args = parser.parse_args()
 args.artifacts.mkdir(parents=True, exist_ok=True)
 server = None
@@ -314,6 +316,47 @@ try:
         page.wait_for_timeout(1500)
         saved = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert len(saved) == 32768, 'Invalid browser save image'
+        if args.manual_report:
+            endpoint = 'https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site/v1/game-reports/buck-bumble'
+            requests = []
+            def mock_report(route):
+                cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,x-playtest-sha256'}
+                request=route.request
+                if request.method=='OPTIONS':
+                    route.fulfill(status=204,headers=cors)
+                    return
+                requests.append(request)
+                payload=json.loads(request.post_data)
+                route.fulfill(status=201,headers=cors,content_type='application/json',body=json.dumps({'id':payload['id'],'sha256':request.headers['x-playtest-sha256']}))
+            page.route(endpoint,mock_report)
+            assert page.locator('#buck-report').count()==0
+            page.locator('#canvas').focus()
+            page.keyboard.press('n')
+            box=page.locator('#buck-report')
+            assert box.is_visible()
+            page.wait_for_timeout(200)
+            still=page.evaluate('Module._buck_web_lists()')
+            box.locator('[name=token]').fill('qa-upload-only-test')
+            box.locator('[name=category]').select_option('visuals')
+            box.locator('[name=stage]').fill('Shock Strike')
+            box.locator('[name=title]').fill('QA pad check')
+            box.locator('[name=description]').fill('Unicode café; synthetic QA only.')
+            page.wait_for_timeout(400)
+            assert page.evaluate('Module._buck_web_lists()')==still
+            assert not requests
+            box.locator('[type=submit]').click()
+            page.wait_for_function('document.querySelector("#buck-report [role=status]").textContent === "Report sent."',timeout=15000)
+            assert len(requests)==1
+            req=requests[0]; data=json.loads(req.post_data)
+            assert req.method=='POST' and req.all_headers()['authorization']=='Bearer qa-upload-only-test'
+            assert req.headers['x-playtest-sha256']==hashlib.sha256(req.post_data_buffer).hexdigest()
+            assert re.fullmatch(r'[a-f0-9]{32}',data.pop('id'))
+            assert re.fullmatch(r'(?:[a-f0-9]{40}|0\\.0\\.0-local)',data.pop('version'))
+            assert data=={'format':'marked-game-report-v1','game_id':'buck-bumble','type':'marked_report','platform':'Web','category':'visuals','stage':'Shock Strike','title':'QA pad check','description':'Unicode café; synthetic QA only.'}
+            page.keyboard.press('Escape')
+            assert box.is_hidden()
+            page.wait_for_function('(prev)=>Module._buck_web_lists()>prev',arg=still)
+            milestones.append('Manual report: hidden normally; stock paused while typing; one exact mock-signed Web upload; Escape resumed')
         # Verify the actual virtual Controller Pak survives a page reload.
         page.reload(wait_until='networkidle')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)

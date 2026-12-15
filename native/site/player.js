@@ -8,7 +8,7 @@ var Module;
   const bindings = {KeyJ:0x8000,KeyK:0x4000,Space:0x2000,Enter:0x1000,KeyQ:0x20,KeyE:0x10,ArrowUp:8,ArrowDown:4,ArrowLeft:2,ArrowRight:1};
   let lastInput='', tabFocused=document.hasFocus();
   function input() {
-    if (!running || !tabFocused || document.hidden ||
+    if (!running || window.BuckReports?.isOpen() || !tabFocused || document.hidden ||
         ![canvas,document.body].includes(document.activeElement)) return;
     let kb=0;for(const key of keys)kb|=bindings[key]||0;
     let pads=[];
@@ -32,7 +32,7 @@ var Module;
     keys.clear();lastInput='';
     if(running)Module._buck_web_clear_input();
   }
-  document.addEventListener('keydown', e => { if(!running || ![canvas,document.body].includes(document.activeElement))return;if(e.code in bindings || ['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);input();} });
+  document.addEventListener('keydown', e => { if(e.code==='KeyN' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !window.BuckReports?.isOpen() && [canvas,document.body].includes(document.activeElement)){e.preventDefault();window.BuckReports?.show();return;}if(!running || ![canvas,document.body].includes(document.activeElement))return;if(e.code in bindings || ['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);input();} });
   document.addEventListener('keyup',e=>{keys.delete(e.code);input();});
   window.addEventListener('blur',()=>{tabFocused=false;release();});
   window.addEventListener('focus',()=>{tabFocused=true;input();});
@@ -83,9 +83,10 @@ var Module;
                 } finally { bitmap.close(); }
               } catch (error) { console.warn('Using original Outpost artwork', error); }
             }
-            running=true;Module.buckReady=true;canvas.focus({preventScroll:true});
+            running=true;Module.buckReady=true;if(!window.BuckReports?.isOpen())canvas.focus({preventScroll:true});
             requestAnimationFrame(pollInput);
             setInterval(syncSave,1000);Module.callMain([]);
+            if(window.BuckReports?.isOpen())Module._buck_web_pause(1);
           } catch(error) { fail(error.message); }
         }
       };
@@ -99,6 +100,11 @@ var Module;
   }
   canvas.addEventListener('pointerdown',()=>{canvas.focus({preventScroll:true});activateAudio();});
   document.addEventListener('keydown',activateAudio);
+  window.BuckReports?.bind(open=>{
+    release();
+    if(running)Module._buck_web_pause(open?1:0);
+    if(!open)canvas.focus({preventScroll:true});
+  });
   start();
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fail('The graphics context was lost. Reload the page to restart.');});
   window.addEventListener('error',event=>{if(running && event.error)fail('The game stopped unexpectedly. Reload the page to restart.');});
