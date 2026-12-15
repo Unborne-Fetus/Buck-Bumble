@@ -26,3 +26,10 @@ configure_file("${remaster}/outpost_draw.inc" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/s
 configure_file("${remaster}/outpost_identity.hpp" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/outpost_identity.hpp" COPYONLY)
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../toolchain/approved-art/buck_approved_outpost_height.inc"
   "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_approved_outpost_height.inc" COPYONLY)
+
+# Extract the original approved EXE-authored pad mesh, not a browser substitute.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/web-approved-pad")
+file(ARCHIVE_EXTRACT INPUT "${CMAKE_CURRENT_LIST_DIR}/../toolchain/approved-art/buck_approved_pad_mesh.zip"
+  DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/web-approved-pad")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/web-approved-pad/buck_approved_pad_mesh.inc"
+  "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_approved_pad_mesh.inc" COPYONLY)
