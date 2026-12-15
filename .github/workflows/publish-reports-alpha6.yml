@@ -1,0 +1,32 @@
+name: Publish verified Buck Alpha 6
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-reports-alpha6.yml]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: buck-native-standalone-0.3.0-alpha6
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Unborne-Fetus/Buck-Bumble'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Publish the verified player-triggered reporting package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RELEASE_TAG: native-standalone-0.3.0-alpha6
+          NATIVE_SOURCE_RUN_ID: '49615406719'
+          VERIFIED_SOURCE_SHA: '10ca8686f8eadb1944b72d2714b281848a11aa10'
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$NATIVE_SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$VERIFIED_SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/contents/native/host/build_version.hpp?ref=$VERIFIED_SOURCE_SHA" --jq .content | base64 -d | grep -c '"0.3.0-alpha6"')" = 1
+          python native/tools/publish_release.py
