@@ -260,12 +260,21 @@ try:
             else: raise AssertionError('Outpost briefing did not dismiss with A')
         else:
             accessory_notice = False
-            for _ in range(30):
+            story_skip_sent = False
+            # The authentic original introduction may play in full on a new save.
+            # Only press Start after the exact rendered opening-caption words.
+            until = time.monotonic() + (130 if args.live_ultrawide else 42)
+            while time.monotonic() < until:
                 words = ocr(page)
                 if re.search(r'SHOCK[\s\W]*STRIKE', words): break
                 if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
                     snapshot(page, 'controller-pak-notice')
                     key(page, 'j');accessory_notice = True
+                elif args.live_ultrawide and not story_skip_sent and re.search(r'\bRURAL\W+ENGLAND\b',words) and re.search(r'\bTHINGS\b|\bNORMAL\b',words):
+                    snapshot(page,'original-rural-england-story')
+                    print('Confirmed the original Rural England story caption; pressing Start once.',flush=True)
+                    key(page,'Enter',220)
+                    story_skip_sent = True
                 page.wait_for_timeout(700)
             else: raise AssertionError(f'Mission briefing not recognized: {words}')
             snapshot(page, 'shock-strike-briefing')
