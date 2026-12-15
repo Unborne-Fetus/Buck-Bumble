@@ -44,6 +44,7 @@ EM_JS(void, buck_web_publish_display_mode, (int id, int width, int height), {
 });
 
 extern void buckWebResetOutpostFrame();
+extern bool buckWebPlacementQaNeedsReset();
 const unsigned char* buckWebOutpostPixels() {
     static const auto pixels=[]() {
         std::vector<unsigned char> out(512u*512u*4u);
@@ -208,7 +209,7 @@ void graphics_init() {
     api().InitiateGFX(info);if(!api().RomOpen())std::exit(3);
 }
 void graphics_task(uint32_t task) {
-    if (buckWebOutpostOverlayEnabled()) buckWebResetOutpostFrame();
+    if (buckWebOutpostOverlayEnabled() || buckWebPlacementQaNeedsReset()) buckWebResetOutpostFrame();
     copy_task(gpu_dmem+0xfc0,task);
     api().ProcessDList();
     dwnd().getDrawer().flush();
