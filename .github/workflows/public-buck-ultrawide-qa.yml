@@ -1,0 +1,31 @@
+name: Verify public Buck ultrawide
+on:
+  push:
+    branches: [public-buck-ultrawide-qa]
+permissions:
+  contents: read
+jobs:
+  render-public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser validation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install -r native/web/requirements-test.txt
+          python -m playwright install --with-deps chromium
+      - name: Exercise live original title and gameplay at 2520x1080
+        run: |
+          curl -fsSL https://unborne-fetus.github.io/Buck-Bumble/player.js | sha256sum
+          curl -fsSL https://unborne-fetus.github.io/Buck-Bumble/report.js | sha256sum
+          python native/web/smoke_test.py --url https://unborne-fetus.github.io/Buck-Bumble/ --artifacts test-results/live --live-ultrawide
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Buck-live-2520x1080
+          path: test-results/live
