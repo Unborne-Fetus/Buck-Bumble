@@ -196,6 +196,7 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
     if(A.modify||A.HWLight||A.w<=.5f||std::abs(A.x-aligned[0])>.5f||
        std::abs(A.y-aligned[1])>.5f||std::abs(A.z-aligned[2])>.5f||std::abs(A.w-aligned[3])>.5f) {mark(10,A.x-aligned[0],A.y-aligned[1],A.z-aligned[2],A.w-aligned[3]);return;}
     mark(11);
+    if (EM_ASM_INT({return globalThis.buckPadQaVisible === false;})) return;
     const float sx=(maxX-minX)/3.45f,sz=(maxZ-minZ)/3.05f;
     const float sy=std::min(sx,sz),cx=(minX+maxX)*.5f,cz=(minZ+maxZ)*.5f;
     drawer.drawTriangles();
