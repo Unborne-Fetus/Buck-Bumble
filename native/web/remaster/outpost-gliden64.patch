@@ -20,7 +20,7 @@
  	u32 i = gSPLoadVertexData<VEC_OPT>(vertex, spVtx, v0, v0, n);
  	if (i < n + v0)
  		gSPLoadVertexData<1>(vertex + (i - v0), spVtx, v0, i, n);
-+    if (buckWebOutpostOverlayEnabled() || buckWebPlacementProbeEnabled())
++    if (buckWebOutpostOverlayEnabled() || buckWebPlacementProbeEnabled() || buckWebPadMeshEnabled())
 +        for (u32 index=0;index<n;++index)
 +            buckWebRememberOutpostVertex(v0+index,vertex[index]);
  }
