@@ -375,3 +375,7 @@ void buckWebDrawOutpostFace(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsig
     }
 }
 }
+
+bool buckWebPlacementQaNeedsReset() {
+    return buckWebPlacementProbeEnabled() || buckWebPadMeshEnabled();
+}
