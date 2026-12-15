@@ -135,6 +135,27 @@ def key(page, name, hold=80):
     page.wait_for_timeout(hold)
     page.keyboard.up(name)
 
+def verify_live_ultrawide_frames(page, label):
+    """Preserve every measured frame instead of relying on one unrecorded screenshot."""
+    samples = []
+    for index in range(8):
+        raw = capture_canvas(page)
+        path = args.artifacts / f'ultrawide-{label}-sample-{index:02d}.png'
+        path.write_bytes(raw)
+        image = Image.open(io.BytesIO(raw)).convert('RGB')
+        # Count sampled color on a small copy, but measure nonblack bounds on the raw frame.
+        reduced = image.resize((315, 135))
+        colors = len(reduced.getcolors(315*135) or [])
+        bounds = image.getbbox()
+        valid = image.size == (2520,1080) and colors >= 24 and bounds is not None and bounds[2]-bounds[0] >= 800
+        samples.append({'name':path.name,'size':list(image.size),'bounds':bounds,'colors_sampled':colors,'valid':valid})
+        if sum(item['valid'] for item in samples) >= 2:
+            break
+        page.wait_for_timeout(450)
+    (args.artifacts/f'ultrawide-{label}-samples.json').write_text(json.dumps(samples,indent=2)+'\n')
+    assert sum(item['valid'] for item in samples)>=2, f'No sustained detailed 2520x1080 {label} render: {samples}'
+    print(f'Verified detailed live ultrawide {label} raster: {samples}',flush=True)
+
 def snapshot(page, name):
     (args.artifacts / f'{name}.png').write_bytes(capture_canvas(page))
     milestones.append(name)
@@ -182,8 +203,11 @@ try:
             page.wait_for_timeout(1000)
         else: raise AssertionError(f'Original title menu was not recognized: {words}')
         snapshot(page, 'title-menu')
-        image = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
-        assert len(image.getcolors(image.width*image.height) or []) >= 24, 'Game canvas lacks real rendered detail'
+        if args.live_ultrawide:
+            verify_live_ultrawide_frames(page,'title')
+        else:
+            image = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
+            assert len(image.getcolors(image.width*image.height) or []) >= 24, 'Game canvas lacks real rendered detail'
         if args.outpost:
             def pad(bits):
                 page.evaluate('(bits)=>Module._buck_web_input(bits,0,0)',bits)
@@ -247,6 +271,8 @@ try:
             snapshot(page, 'shock-strike-briefing')
             key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
+        if args.live_ultrawide:
+            verify_live_ultrawide_frames(page,'mission')
         if not args.outpost:
             page.locator('#canvas').focus()
             page.evaluate('''() => {
