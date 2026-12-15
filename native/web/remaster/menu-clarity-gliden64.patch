@@ -1,0 +1,52 @@
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
+@@ -5,6 +5,10 @@
+ #include <Graphics/Context.h>
+ 
+ #include <Textures.h>
++#include <Combiner.h>
++
++extern bool buckWebMenuFilterEnabled();
++extern void buckWebMenuFilterDraw();
+ #include <FrameBuffer.h>
+ #include <DisplayWindow.h>
+ #include <RSP.h>
+@@ -406,6 +410,22 @@
+ 	void update(bool _force) override
+ 	{
+ 		int textureFilter = gDP.otherMode.textureFilter;
++		// Value 4 is local to the web shader, never written back into RDP state.
++		if (buckWebMenuFilterEnabled() && !config.generalEmulation.enableInaccurateTextureCoordinates &&
++		    !gDP.otherMode.depthCompare && !gDP.otherMode.depthUpdate &&
++		    gDP.otherMode.cycleType < G_CYC_COPY) {
++			const auto state = dwnd().getDrawer().getDrawingState();
++			const auto* combiner = currentCombiner();
++			const auto* tile = textureCache().current[0];
++			const bool screenDraw = state == DrawingState::TexRect ||
++			    ((state == DrawingState::Triangle || state == DrawingState::ScreenSpaceTriangle) &&
++			     gSP.matrix.projection[2][3] == 0.f && gSP.matrix.projection[3][3] == 1.f);
++			if (screenDraw && combiner && combiner->usesTile(0) && !combiner->usesTile(1) &&
++			    tile && tile->frameBufferTexture == CachedTexture::fbNone && tile->width > 4 && tile->height > 4) {
++				textureFilter = 4;
++				buckWebMenuFilterDraw();
++			}
++		}
+ 		uTextureFilterMode.set(textureFilter, _force);
+ 		uTextureFormat.set(gSP.textureTile[0]->format, gSP.textureTile[1]->format, _force);
+ 		uTextureConvert.set(gDP.otherMode.convert_one, _force);
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderAccurate.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderAccurate.cpp
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderAccurate.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderAccurate.cpp
+@@ -460,6 +460,11 @@
+ 					"  {																\\\n"
+ 					"    TEX_NEAREST(name, tex, tcData);								\\\n"
+ 					"  }																\\\n"
++					"    else if (uTextureFilterMode == 4) { \\\n"
++					"      lowp vec4 a = mix(texelFetch(tex, ivec2(tcData[0]), 0), texelFetch(tex, ivec2(tcData[2]), 0), tcData[4].s); \\\n"
++					"      lowp vec4 b = mix(texelFetch(tex, ivec2(tcData[1]), 0), texelFetch(tex, ivec2(tcData[3]), 0), tcData[4].s); \\\n"
++					"      name = mix(a, b, tcData[4].t); \\\n"
++					"    } \\\n"
+ 					"    else if (uMaxAnisotropy > 1) TEX_FILTER_ANISO(name, tex, coord, tscale, engine)	\\\n"
+ 					"    else TEX_FILTER(name, tex, tcData);			 				\\\n"
+ 					"  }																\\\n"

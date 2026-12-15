@@ -35,6 +35,14 @@ EM_JS(void, buck_web_publish_display_mode, (int id, int width, int height), {
     canvas.style.aspectRatio = width + ' / ' + height;
 });
 
+static bool buckMenuFilterAvailable = false;
+static bool buckMenuFilterOn = false;
+static unsigned buckMenuFilterDraws = 0;
+bool buckWebMenuFilterEnabled() { return buckMenuFilterAvailable && buckMenuFilterOn; }
+void buckWebMenuFilterDraw() { ++buckMenuFilterDraws; }
+extern "C" EMSCRIPTEN_KEEPALIVE unsigned buck_web_menu_filter_draws() { return buckMenuFilterDraws; }
+extern "C" EMSCRIPTEN_KEEPALIVE void buck_web_menu_filter_toggle(int on) { buckMenuFilterOn = on != 0; }
+
 extern void buckWebResetOutpostFrame();
 const unsigned char* buckWebOutpostPixels() {
     static const auto pixels=[]() {
@@ -184,6 +192,7 @@ namespace buck::web {
 void graphics_init() {
     const int requested = buck_web_display_mode();
     display_mode = requested >= 0 && requested <= 3 ? requested : 1;
+    buckMenuFilterAvailable = display_mode != 0;
     const char* title="BUCK BUMBLE";
     for(unsigned i=0;i<20;++i)header[(0x20+i)^3]=i<std::strlen(title)?title[i]:' ';
     header[0x3e^3]='E';

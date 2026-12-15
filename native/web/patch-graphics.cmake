@@ -26,3 +26,15 @@ configure_file("${remaster}/outpost_draw.inc" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/s
 configure_file("${remaster}/outpost_identity.hpp" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/outpost_identity.hpp" COPYONLY)
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../toolchain/approved-art/buck_approved_outpost_height.inc"
   "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_approved_outpost_height.inc" COPYONLY)
+
+# Apply only to the locked browser renderer and allow repeated configure.
+set(menu_patch "${remaster}/menu-clarity-gliden64.patch")
+execute_process(COMMAND "${GIT_EXECUTABLE}" apply --check "${menu_patch}"
+  WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" RESULT_VARIABLE menu_forward ERROR_QUIET)
+if(menu_forward EQUAL 0)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${menu_patch}"
+    WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+else()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${menu_patch}"
+    WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+endif()

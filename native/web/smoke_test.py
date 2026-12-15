@@ -22,6 +22,7 @@ parser.add_argument('--url')
 parser.add_argument('--artifacts', type=Path, default=Path('test-results/web'))
 parser.add_argument('--chromium')
 parser.add_argument('--outpost', action='store_true')
+parser.add_argument('--menu-clarity', action='store_true')
 args = parser.parse_args()
 args.artifacts.mkdir(parents=True, exist_ok=True)
 server = None
@@ -40,6 +41,28 @@ def capture_canvas(page):
     # Read the actual preserved WebGL drawing surface, independent of CSS layout.
     data = page.evaluate('document.querySelector("#canvas").toDataURL("image/png")')
     return base64.b64decode(data.split(',', 1)[1])
+
+def menu_capture(page, label, target, control):
+    total = page.evaluate('Module._buck_web_menu_filter_draws()')
+    def grab(on):
+        page.evaluate('on=>Module._buck_web_menu_filter_toggle(on)', int(on))
+        page.wait_for_timeout(300)
+        return Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
+    images = [grab(False),grab(True),grab(True),grab(False)]
+    for image, name in zip(images,('stock','filtered','filtered-repeat','stock-repeat')):
+        image.save(args.artifacts/f'{label}-{name}.png')
+    def measure(box):
+        rows=zip(*(im.crop(box).get_flattened_data() for im in images))
+        stable=changed=0
+        for a,b,c,d in rows:
+            dist=lambda x,y:max(abs(i-j) for i,j in zip(x,y))
+            if dist(a,d)<=1 and dist(b,c)<=1:
+                stable+=1
+                changed+=dist(a,b)>=4
+        return {'stable':stable,'changed':changed}
+    result={'menu':measure(target),'control':measure(control),'draws': page.evaluate('Module._buck_web_menu_filter_draws()')-total}
+    print(f'MENU CLARITY {label}: {result}', flush=True)
+    return result
 
 def title_pixels(page):
     # The menu's silver selection pulses through green and gold. Its cover-art
@@ -173,6 +196,9 @@ try:
             page.wait_for_timeout(1000)
         else: raise AssertionError(f'Original title menu was not recognized: {words}')
         snapshot(page, 'title-menu')
+        menu_report={}
+        if args.menu_clarity:
+            menu_report['title']=menu_capture(page,'title',(160,190,500,344),(34,40,123,140))
         image = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
         assert len(image.getcolors(image.width*image.height) or []) >= 24, 'Game canvas lacks real rendered detail'
         if args.outpost:
@@ -267,6 +293,11 @@ try:
             page.wait_for_timeout(750)
         else: raise AssertionError(f'In-mission pause menu not recognized: {words}')
         snapshot(page, 'mission-pause-menu')
+        if args.menu_clarity:
+            menu_report['pause']=menu_capture(page,'pause',(180,148,470,328),(32,360,140,423))
+            (args.artifacts/'menu-clarity.json').write_text(json.dumps(menu_report,indent=2)+'\n')
+            assert all(x['draws']>0 and x['menu']['changed']>60 and x['control']['stable']>3000
+                       and x['control']['changed']==0 for x in menu_report.values()), menu_report
         if args.outpost:
             assert any('approved Outpost relief drawn' in message for message in logs), 'Default web build did not draw the approved Outpost floor'
             def capture_art(on):
