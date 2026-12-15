@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Assemble a self-contained static browser player; never package a cartridge."""
 from pathlib import Path
+import os
+import re
 import shutil
 import sys
 
@@ -20,6 +22,10 @@ if output.exists():
     shutil.rmtree(output)
 output.mkdir(parents=True, exist_ok=True)
 shutil.copytree(root / 'native/site', output, dirs_exist_ok=True)
+revision = os.environ.get('GITHUB_SHA', '')
+if re.fullmatch(r'[0-9a-f]{40}', revision):
+    index = output / 'index.html'
+    index.write_text(index.read_text(encoding='utf-8').replace('Web · local', f'Web · {revision[:8]}', 1), encoding='utf-8')
 shutil.copy2(root / "native/toolchain/approved-art/outpost-pack/paving-ai.png", output / "outpost-paving.png")
 for suffix in ('js', 'wasm', 'data'):
     shutil.copy2(build / f'buck_web.{suffix}', output)

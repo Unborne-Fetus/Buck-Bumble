@@ -26,13 +26,21 @@ EM_JS(int, buck_web_display_mode, (), {
     if (value === 'classic') return 0;
     if (value === 'high') return 2;
     if (value === 'wide') return 3;
+    if (value === '1080p') return 4;
+    if (value === 'ultrawide') return 5;
     return 1;
 });
 
 EM_JS(void, buck_web_publish_display_mode, (int id, int width, int height), {
     const canvas = document.getElementById('canvas');
-    canvas.dataset.graphicsMode = ['classic', 'remaster', 'high', 'wide'][id];
-    canvas.style.aspectRatio = width + ' / ' + height;
+    canvas.dataset.graphicsMode = ['classic', 'remaster', 'high', 'wide', '1080p', 'ultrawide'][id];
+    const ratio = width + ' / ' + height;
+    canvas.style.aspectRatio = ratio;
+    const viewport = document.getElementById('viewport');
+    if (id === 5 && viewport) {
+        viewport.dataset.ultrawide = 'true';
+        viewport.style.setProperty('--buck-wide-aspect', ratio);
+    }
 });
 
 extern void buckWebResetOutpostFrame();
@@ -69,6 +77,8 @@ constexpr DisplayMode displays[] = {
     {640, 480, 2, false}, // Full 2x scene and original UI art.
     {960, 720, 3, false},
     {960, 540, 3, true},  // GLide adjusts projection/scissor, not a CSS stretch.
+    {1920, 1080, 5, true}, // Optional higher-cost profiles; the default stays unchanged.
+    {2520, 1080, 5, true},
 };
 int display_mode = 1;
 unsigned ram_bytes=0x800000;
@@ -183,7 +193,7 @@ ptr_VidExt_GL_GetDefaultFramebuffer CoreVideo_GL_GetDefaultFramebuffer=nullptr;
 namespace buck::web {
 void graphics_init() {
     const int requested = buck_web_display_mode();
-    display_mode = requested >= 0 && requested <= 3 ? requested : 1;
+    display_mode = requested >= 0 && requested < static_cast<int>(sizeof(displays)/sizeof(displays[0])) ? requested : 1;
     const char* title="BUCK BUMBLE";
     for(unsigned i=0;i<20;++i)header[(0x20+i)^3]=i<std::strlen(title)?title[i]:' ';
     header[0x3e^3]='E';

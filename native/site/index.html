@@ -12,13 +12,13 @@
 <script defer src="player.js"></script>
 </head>
 <body>
-<header><a class="brand" href="./" aria-label="Buck Bumble home"><span class="bee">B</span> BUCK BUMBLE</a><a class="source" href="https://github.com/Unborne-Fetus/Buck-Bumble">Source ↗</a></header>
+<header><a class="brand" href="./" aria-label="Buck Bumble home"><span class="bee">B</span> BUCK BUMBLE</a><div class="build-links"><span id="build-version" title="Browser build">Web · local</span><a class="source" href="https://github.com/Unborne-Fetus/Buck-Bumble">Source ↗</a></div></header>
 <main>
 <div class="intro"><div><p class="eyebrow">THE NATIVE RECONSTRUCTION</p><h1>Small bee. Big mission.</h1></div><span class="browser-badge"><i></i> IN YOUR BROWSER</span></div>
 <section class="player" aria-label="Buck Bumble player">
 <div id="viewport"><canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Buck Bumble game"></canvas>
 <div id="cover"><div class="hex">B</div><h2>Buck Bumble</h2><p>Take flight. Save the hive.</p><button id="play">▶ &nbsp; Play now</button><p id="status" role="status">No install. No ROM. Just play.</p><progress id="progress" value="0" max="100" hidden></progress></div></div>
-<div class="toolbar"><span id="game-state"><i></i> READY TO FLY</span><div><button id="pause" disabled>Pause</button><button id="mute" aria-pressed="false">Sound on</button><button id="fullscreen">Fullscreen ⛶</button></div></div>
+<div class="toolbar"><span id="game-state"><i></i> READY TO FLY</span><div class="toolbar-actions"><select id="display-profile" aria-label="Display quality" title="Choose display quality before starting"><option value="remaster">Standard</option><option value="classic">Classic</option><option value="high">High 4:3</option><option value="wide">Widescreen</option><option value="1080p">1080p</option><option value="ultrawide">Ultrawide</option></select><button id="pause" disabled>Pause</button><button id="mute" aria-pressed="false">Sound on</button><button id="fullscreen">Fullscreen ⛶</button></div></div>
 </section>
 <div class="under-player"><p id="save-status">Progress saves automatically in this browser.</p><span>WEB EDITION · EXPERIMENTAL</span></div>
 <section class="controls" aria-labelledby="controls-title"><div><p class="eyebrow">FLIGHT MANUAL</p><h2 id="controls-title">You're in control.</h2><p>Click the game to focus. Press J to skip the intro and select a menu item.</p></div><dl><div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move / steer</dd></div><div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Select / back (A / B)</dd></div><div><dt><kbd>Space</kbd></dt><dd>Z trigger / fire</dd></div><div><dt><kbd>Enter</kbd></dt><dd>Start / pause</dd></div><div><dt><kbd>Q</kbd> <kbd>E</kbd></dt><dd>L / R shoulders</dd></div><div><dt><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>C buttons / camera</dd></div></dl></section>

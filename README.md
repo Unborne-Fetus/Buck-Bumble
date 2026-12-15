@@ -30,10 +30,14 @@ in this browser automatically. Use an up-to-date desktop browser with WebGL 2.
 
 WASD steers; J/K are A/B; Space is Z/fire; Enter is Start; Q/E are the shoulders;
 arrows are the C buttons. Sound, pause, and fullscreen controls are below the game.
+Choose **1080p** or **Ultrawide** before pressing Play to use a 1920×1080 or
+2520×1080 drawing buffer. Use Standard if a higher mode runs slowly. The top-right
+build label identifies the browser build when reporting a problem.
 
 See [browser build instructions](native/web/README.md). This remains experimental;
-mission completion and later levels need validation. The web renderer uses the
-original game art; desktop RT64 art replacements remain desktop-specific.
+mission completion and later levels need validation. The approved Outpost paving
+is present in the browser remaster; other desktop RT64 art replacements remain
+Windows-specific. Classic uses the original Outpost artwork.
 
 ## Current source
 

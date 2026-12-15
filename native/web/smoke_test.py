@@ -150,7 +150,11 @@ try:
             Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.testPad]});''')
         page.goto(url, wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
+        assert page.locator('#display-profile').input_value() == 'remaster'
+        if re.fullmatch(r'[0-9a-f]{40}', os.environ.get('GITHUB_SHA','')):
+            assert page.locator('#build-version').inner_text() == 'Web · '+os.environ['GITHUB_SHA'][:8]
         page.click('#play')
+        assert page.locator('#display-profile').is_disabled()
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_audio_tasks() >= 4', timeout=30000)
         assert page.locator('#canvas').get_attribute('data-graphics-mode') == 'remaster'
@@ -323,15 +327,23 @@ try:
         # Every explicit quality mode must create the intended real drawing
         # buffer and continue producing game display lists on an ordinary origin.
         graphics_modes = {'remaster': [640, 480]}
-        for profile, size in (('classic', [640,480]), ('high', [960,720]), ('wide', [960,540])):
+        for profile, size in (('classic', [640,480]), ('high', [960,720]), ('wide', [960,540]), ('1080p', [1920,1080]), ('ultrawide', [2520,1080])):
             alt = browser.new_page(viewport={'width':1280,'height':900})
             alt.on('pageerror', lambda error: errors.append(str(error)))
             try:
-                alt.goto(url + '?graphics=' + profile, wait_until='networkidle')
+                if profile == '1080p':
+                    alt.goto(url + '?art=off', wait_until='networkidle')
+                    alt.locator('#display-profile').select_option(profile)
+                    assert re.search(r'[?&]graphics=1080p(?:&|$)',alt.url) and 'art=off' in alt.url
+                else:
+                    alt.goto(url + '?graphics=' + profile, wait_until='networkidle')
+                assert alt.locator('#display-profile').input_value() == profile
                 alt.click('#play')
                 alt.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
                 assert alt.locator('#canvas').get_attribute('data-graphics-mode') == profile
                 assert alt.evaluate('[Module.canvas.width,Module.canvas.height]') == size
+                if profile == 'ultrawide':
+                    assert alt.locator('#viewport').evaluate('(v)=>v.style.getPropertyValue("--buck-wide-aspect")') == '2520 / 1080'
                 alt.wait_for_timeout(500)
                 snapshot(alt, 'graphics-' + profile)
                 graphics_modes[profile] = size

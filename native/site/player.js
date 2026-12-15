@@ -4,6 +4,15 @@ var Module;
   const $ = id => document.getElementById(id);
   const canvas = $('canvas'), status = $('status'), play = $('play');
   let running = false, paused = false, muted = false, syncing = false, savedMtime = -1;
+  const displayProfile = $('display-profile');
+  const requestedProfile = new URLSearchParams(location.search).get('graphics');
+  if ([...displayProfile.options].some(option=>option.value===requestedProfile)) displayProfile.value=requestedProfile;
+  displayProfile.addEventListener('change',()=>{
+    const url=new URL(location.href);
+    if(displayProfile.value==='remaster')url.searchParams.delete('graphics');
+    else url.searchParams.set('graphics',displayProfile.value);
+    history.replaceState(history.state,'',url);
+  });
   const keys = new Set();
   const bindings = {KeyJ:0x8000,KeyK:0x4000,Space:0x2000,Enter:0x1000,KeyQ:0x20,KeyE:0x10,ArrowUp:8,ArrowDown:4,ArrowLeft:2,ArrowRight:1};
   let lastInput='', tabFocused=document.hasFocus();
@@ -46,7 +55,7 @@ var Module;
     syncing=true;Module.FS.syncfs(false,error=>{syncing=false;if(error){$('save-status').textContent='Browser storage could not save progress.';console.error(error);}else{savedMtime=mtime;$('save-status').textContent='Progress saves automatically in this browser.';}});
   }
   play.onclick = async () => {
-    play.disabled=true;status.textContent='Loading the game…';$('progress').hidden=false;
+    play.disabled=true;displayProfile.disabled=true;displayProfile.title='Reload to change display quality';status.textContent='Loading the game…';$('progress').hidden=false;
     try {
       if(!window.WebAssembly)throw new Error('This browser does not support WebAssembly.');
       if(!document.createElement('canvas').getContext('webgl2'))throw new Error('WebGL 2 is required. Enable hardware acceleration or try an up-to-date browser.');
