@@ -121,9 +121,7 @@ BuckVec buckPadTransform(const BuckVec& v,const std::array<float,16>& m) {
 }
 void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) {
     if (!buckWebPadMeshEnabled() || buckPadDrawn) return;
-    if (!gSP.texture.on || !gSP.textureTile[0] || !gDP.otherMode.depthCompare ||
-        !gDP.otherMode.depthUpdate ||
-        (gDP.combine.muxs0&0xffffffu)!=0x13ffffu || gDP.combine.muxs1!=0xfc121804u) return;
+    if (!gSP.texture.on || !gSP.textureTile[0]) return;
     const auto& t=*gSP.textureTile[0];
     const int rows=int(t.lrt)-int(t.ult)+1;
     const unsigned base=unsigned(t.tmem)*8u;
@@ -132,7 +130,7 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
     const unsigned bytes=unsigned(t.line)*8u*unsigned(rows);
     if (!bytes || bytes>4096u-base) return;
     const OutpostVertex* const v[3]={&outpostVertices[ia],&outpostVertices[ib],&outpostVertices[ic]};
-    for (const auto* a:v) if (!a->identity.valid || a->model!=v[0]->model || a->matrix!=v[0]->matrix) return;
+    for (const auto* a:v) if (!a->identity.valid) return;
     unsigned face=0;
     for (unsigned i=0;i<3;++i) if(buckWebProbeFace(v,ProbePadXYZ+i*9,3)) face|=1u<<i;
     if (!face) return;
@@ -141,12 +139,23 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
     auto* raw=reinterpret_cast<const uint8_t*>(&TMEM[t.tmem]);
     for (unsigned i=0;i<bytes;++i) h=(h^raw[i])*kHashPrime;
     if (h!=0x0fbe81821077e0f1ull) return;
+    static unsigned seen[12]{};
+    auto mark=[&](unsigned step,float p0=0.f,float p1=0.f,float p2=0.f,float p3=0.f){
+        if(seen[step]++>=4)return;
+        std::fprintf(stderr,"Buck pad gate %u face=%u count=%u mode=%08x/%08x combine=%08x/%08x details=%.5g,%.5g,%.5g,%.5g\n",
+           step,face,buckPadCount,unsigned(gDP.otherMode.h),unsigned(gDP.otherMode.l),
+           unsigned(gDP.combine.muxs0),unsigned(gDP.combine.muxs1),double(p0),double(p1),double(p2),double(p3));
+    };
+    mark(0);
+    if (!gDP.otherMode.depthCompare || !gDP.otherMode.depthUpdate ||
+        (gDP.combine.muxs0&0xffffffu)!=0x13ffffu || gDP.combine.muxs1!=0xfc121804u) {mark(1);return;}
+    for (const auto* a:v) if (a->model!=v[0]->model || a->matrix!=v[0]->matrix) {mark(2);return;}
     // The native grouping requires all four distinct matrices and the same junction.
     constexpr BuckVec origin{-80.f,232.f,-80.f,1.f};
     const auto center=buckPadTransform(origin,v[0]->model);
     if (buckPadCount) {
         const auto expected=buckPadTransform(origin,buckPadPieces[0].model);
-        for (unsigned i=0;i<4;++i) if (std::abs(center[i]-expected[i])>=.05f) return;
+        for (unsigned i=0;i<4;++i) if (std::abs(center[i]-expected[i])>=.05f) {mark(3,float(i),center[i],expected[i]);return;}
     }
     unsigned m=0;
     while(m<buckPadCount && buckPadPieces[m].model!=v[0]->model) ++m;
@@ -154,10 +163,12 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
         if(buckPadCount==4) return;
         buckPadPieces[buckPadCount++]={v[0]->model,v[0]->matrix,0};
     }
-    if (buckPadPieces[m].clip!=v[0]->matrix) return;
+    if (buckPadPieces[m].clip!=v[0]->matrix) {mark(4,float(m));return;}
     buckPadPieces[m].faces|=face;
+    mark(5,float(m),float(buckPadPieces[0].faces),float(buckPadPieces[1].faces),float(buckPadPieces[2].faces));
     if(buckPadCount!=4) return;
-    for(const auto& group:buckPadPieces) if(group.faces!=7) return;
+    for(const auto& group:buckPadPieces) if(group.faces!=7) {mark(6,float(group.faces));return;}
+    mark(7);
     const auto& ref=buckPadPieces[0];
     const auto root=buckPadTransform({0.f,0.f,0.f,1.f},ref.model);
     float norm[3]{};
@@ -175,15 +186,16 @@ void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) 
         float l[3]{};
         for(unsigned ax=0;ax<3;++ax) for(unsigned j=0;j<3;++j)
             l[ax]+=(w[j]-root[j])*ref.model[ax*4+j]/norm[ax];
-        if (std::abs(l[1]-232.f)>=.4f) return;
+        if (std::abs(l[1]-232.f)>=.4f) {mark(8,l[1]);return;}
         minX=std::min(minX,l[0]);maxX=std::max(maxX,l[0]);
         minZ=std::min(minZ,l[2]);maxZ=std::max(maxZ,l[2]);
     }
-    if (!(maxX-minX>195.f && maxX-minX<375.f && maxZ-minZ>195.f && maxZ-minZ<375.f)) return;
+    if (!(maxX-minX>195.f && maxX-minX<375.f && maxZ-minZ>195.f && maxZ-minZ<375.f)) {mark(9,minX,maxX,minZ,maxZ);return;}
     const auto A=*drawer.getVertexPtr(ia);
     const auto aligned=buckPadTransform({v[0]->local[0],v[0]->local[1],v[0]->local[2],1.f},v[0]->matrix);
     if(A.modify||A.HWLight||A.w<=.5f||std::abs(A.x-aligned[0])>.5f||
-       std::abs(A.y-aligned[1])>.5f||std::abs(A.z-aligned[2])>.5f||std::abs(A.w-aligned[3])>.5f) return;
+       std::abs(A.y-aligned[1])>.5f||std::abs(A.z-aligned[2])>.5f||std::abs(A.w-aligned[3])>.5f) {mark(10,A.x-aligned[0],A.y-aligned[1],A.z-aligned[2],A.w-aligned[3]);return;}
+    mark(11);
     const float sx=(maxX-minX)/3.45f,sz=(maxZ-minZ)/3.05f;
     const float sy=std::min(sx,sz),cx=(minX+maxX)*.5f,cz=(minZ+maxZ)*.5f;
     drawer.drawTriangles();
