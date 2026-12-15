@@ -272,6 +272,17 @@ try:
             page.wait_for_timeout(750)
         else: raise AssertionError(f'In-mission pause menu not recognized: {words}')
         snapshot(page, 'mission-pause-menu')
+        if args.placement_probe:
+            for label,visible in (('original-a',False),('mesh',True),('original-b',False)):
+                page.evaluate('(visible)=>globalThis.buckPadQaVisible=visible',visible)
+                ticks=page.evaluate('Module._buck_web_lists()')
+                try:
+                    page.wait_for_function('(ticks)=>Module._buck_web_lists() >= ticks+4',arg=ticks,timeout=4000)
+                except Exception:
+                    print('Pad same-camera comparison did not receive four new draw lists while paused.',flush=True)
+                snapshot(page,'pad-'+label)
+            page.evaluate('globalThis.buckPadQaVisible=true')
+
         if args.outpost:
             assert any('approved Outpost relief drawn' in message for message in logs), 'Default web build did not draw the approved Outpost floor'
             def capture_art(on):
