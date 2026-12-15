@@ -14,15 +14,17 @@ struct OutpostVertex {
     SourceVertex identity;
     std::array<float, 3> local;
     std::array<int, 2> rawST;
-    std::array<float, 16> matrix;
+    std::array<float, 16> matrix, model;
 };
 std::array<OutpostVertex, INDEXMAP_SIZE> outpostVertices{};
 unsigned outpostOverlayCount = 0;
+void buckWebResetPadFrame();
 }
 
 void buckWebResetOutpostFrame() {
     for (auto& v : outpostVertices) v.identity.valid = false;
     outpostOverlayCount = 0;
+    buckWebResetPadFrame();
 }
 
 namespace {
@@ -96,8 +98,146 @@ void buckWebObservePlacement(unsigned a,unsigned b,unsigned c) {
         unsigned(t.format),unsigned(t.size),unsigned(t.line),unsigned(gDP.otherMode.textureLUT));
 }
 
+
+// Browser pad QA: equivalent to native four-piece grouping, never a texture replacement.
+bool buckWebPadMeshEnabled() {
+    static const bool enabled=EM_ASM_INT({
+        const q=new URLSearchParams(location.search);
+        return q.get('padMesh')==='1' && q.get('graphics')!=='classic';
+    });
+    return enabled;
+}
+struct BuckApprovedTri { float p[9]; uint32_t rgba; };
+#include "buck_approved_pad_mesh.inc"
+struct BuckPadPiece { std::array<float,16> model{},clip{}; unsigned faces=0; };
+std::array<BuckPadPiece,4> buckPadPieces{};
+unsigned buckPadCount=0;
+bool buckPadDrawn=false;
+using BuckVec=std::array<float,4>;
+BuckVec buckPadTransform(const BuckVec& v,const std::array<float,16>& m) {
+    BuckVec r{};
+    for (unsigned k=0;k<4;++k) for(unsigned j=0;j<4;++j) r[k]+=v[j]*m[j*4+k];
+    return r;
+}
+void buckWebDrawPad(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) {
+    if (!buckWebPadMeshEnabled() || buckPadDrawn) return;
+    if (!gSP.texture.on || !gSP.textureTile[0] || !gDP.otherMode.depthCompare ||
+        !gDP.otherMode.depthUpdate ||
+        (gDP.combine.muxs0&0xffffffu)!=0x13ffffu || gDP.combine.muxs1!=0xfc121804u) return;
+    const auto& t=*gSP.textureTile[0];
+    const int rows=int(t.lrt)-int(t.ult)+1;
+    const unsigned base=unsigned(t.tmem)*8u;
+    if (t.textureMode!=TEXTUREMODE_NORMAL || t.size==G_IM_SIZ_32b || rows<=0 || rows>128 ||
+        !t.line || base>=4096u) return;
+    const unsigned bytes=unsigned(t.line)*8u*unsigned(rows);
+    if (!bytes || bytes>4096u-base) return;
+    const OutpostVertex* const v[3]={&outpostVertices[ia],&outpostVertices[ib],&outpostVertices[ic]};
+    for (const auto* a:v) if (!a->identity.valid || a->model!=v[0]->model || a->matrix!=v[0]->matrix) return;
+    unsigned face=0;
+    for (unsigned i=0;i<3;++i) if(buckWebProbeFace(v,ProbePadXYZ+i*9,3)) face|=1u<<i;
+    if (!face) return;
+    using namespace buck::web::art;
+    auto h=kHashSeed;
+    auto* raw=reinterpret_cast<const uint8_t*>(&TMEM[t.tmem]);
+    for (unsigned i=0;i<bytes;++i) h=(h^raw[i])*kHashPrime;
+    if (h!=0x0fbe81821077e0f1ull) return;
+    // The native grouping requires all four distinct matrices and the same junction.
+    constexpr BuckVec origin{-80.f,232.f,-80.f,1.f};
+    const auto center=buckPadTransform(origin,v[0]->model);
+    if (buckPadCount) {
+        const auto expected=buckPadTransform(origin,buckPadPieces[0].model);
+        for (unsigned i=0;i<4;++i) if (std::abs(center[i]-expected[i])>=.05f) return;
+    }
+    unsigned m=0;
+    while(m<buckPadCount && buckPadPieces[m].model!=v[0]->model) ++m;
+    if(m==buckPadCount) {
+        if(buckPadCount==4) return;
+        buckPadPieces[buckPadCount++]={v[0]->model,v[0]->matrix,0};
+    }
+    if (buckPadPieces[m].clip!=v[0]->matrix) return;
+    buckPadPieces[m].faces|=face;
+    if(buckPadCount!=4) return;
+    for(const auto& group:buckPadPieces) if(group.faces!=7) return;
+    const auto& ref=buckPadPieces[0];
+    const auto root=buckPadTransform({0.f,0.f,0.f,1.f},ref.model);
+    float norm[3]{};
+    for(unsigned ax=0;ax<3;++ax) {
+        for(unsigned j=0;j<3;++j) norm[ax]+=ref.model[ax*4+j]*ref.model[ax*4+j];
+        if (!std::isfinite(norm[ax]) || norm[ax]<.01f) return;
+        for(unsigned bx=0;bx<ax;++bx) {
+            float dot=0;for(unsigned j=0;j<3;++j) dot+=ref.model[ax*4+j]*ref.model[bx*4+j];
+            if(std::abs(dot)>.001f*std::sqrt(norm[ax]*norm[bx])) return;
+        }
+    }
+    float minX=1e6f,maxX=-1e6f,minZ=1e6f,maxZ=-1e6f;
+    for(const auto& group:buckPadPieces) for(unsigned i=0;i<27;i+=3) {
+        const auto w=buckPadTransform({float(ProbePadXYZ[i]),float(ProbePadXYZ[i+1]),float(ProbePadXYZ[i+2]),1.f},group.model);
+        float l[3]{};
+        for(unsigned ax=0;ax<3;++ax) for(unsigned j=0;j<3;++j)
+            l[ax]+=(w[j]-root[j])*ref.model[ax*4+j]/norm[ax];
+        if (std::abs(l[1]-232.f)>=.4f) return;
+        minX=std::min(minX,l[0]);maxX=std::max(maxX,l[0]);
+        minZ=std::min(minZ,l[2]);maxZ=std::max(maxZ,l[2]);
+    }
+    if (!(maxX-minX>195.f && maxX-minX<375.f && maxZ-minZ>195.f && maxZ-minZ<375.f)) return;
+    const auto& A=drawer.getVertex(ia);
+    const auto aligned=buckPadTransform({v[0]->local[0],v[0]->local[1],v[0]->local[2],1.f},v[0]->matrix);
+    if(A.modify||A.HWLight||A.w<=.5f||std::abs(A.x-aligned[0])>.5f||
+       std::abs(A.y-aligned[1])>.5f||std::abs(A.z-aligned[2])>.5f||std::abs(A.w-aligned[3])>.5f) return;
+    const float sx=(maxX-minX)/3.45f,sz=(maxZ-minZ)/3.05f;
+    const float sy=std::min(sx,sz),cx=(minX+maxX)*.5f,cz=(minZ+maxZ)*.5f;
+    drawer.drawTriangles();
+    drawer.setDMAVerticesSize(sizeof(BuckApprovedGeometry)/sizeof(BuckApprovedGeometry[0])*6u);
+    unsigned used=0;
+    for (const auto& tri:BuckApprovedGeometry) {
+        BuckVec q[3],front[4];
+        for(unsigned i=0;i<3;++i) {
+            const auto* p=tri.p+3*i;
+            q[i]=buckPadTransform({cx+p[0]*sx,232.f+(p[1]-.3575f)*sy,cz+p[2]*sz,1.f},ref.clip);
+        }
+        unsigned len=0;
+        for(unsigned i=0;i<3;++i) {
+            const auto& l=q[i];const auto& r=q[(i+1)%3];
+            const bool a=l[3]>=.5f,b=r[3]>=.5f;
+            if(a) front[len++]=l;
+            if(a!=b) {
+                const float f=(.5f-l[3])/(r[3]-l[3]);
+                for(unsigned j=0;j<4;++j) front[len][j]=l[j]+(r[j]-l[j])*f;
+                ++len;
+            }
+        }
+        for(unsigned j=2;j<len;++j) for(unsigned k:{0u,j-1,j}) {
+            const auto& p=front[k];
+            auto vertex=A;
+            vertex.x=p[0];vertex.y=p[1];vertex.z=p[2];vertex.w=p[3];vertex.s=vertex.t=0;
+            vertex.r=float((tri.rgba>>24)&255)/255.f;vertex.g=float((tri.rgba>>16)&255)/255.f;
+            vertex.b=float((tri.rgba>>8)&255)/255.f;vertex.a=1.f;vertex.clip=0;
+            vertex.bc0=used%3==0;vertex.bc1=used%3==1;
+            drawer.getDMAVerticesData()[used++]=vertex;
+        }
+    }
+    if(!used) return;
+    const auto combine=gDP.combine;
+    const auto hi=gDP.otherMode.h,lo=gDP.otherMode.l,geometry=gSP.geometryMode;
+    gDP.otherMode.cycleType=G_CYC_1CYCLE;
+    gDP.otherMode.l=0x00552058u; // preserve stock depth; no depth writes from supplemental mesh
+    gSP.geometryMode&=~G_CULL_BOTH;
+    gSP.changed|=CHANGED_GEOMETRYMODE|CHANGED_TEXTURE;
+    gDP.changed|=CHANGED_RENDERMODE|CHANGED_CYCLETYPE|CHANGED_TILE;
+    gDPSetCombine((7u<<18)|(4u<<15)|(4u<<9)|(4u<<6)|4u,(31u<<15)|(7u<<9)|31u);
+    drawer.drawDMATriangles(used);
+    gDPSetCombine(combine.muxs0,combine.muxs1);
+    gDP.otherMode.h=hi;gDP.otherMode.l=lo;gSP.geometryMode=geometry;
+    gSP.changed|=CHANGED_GEOMETRYMODE|CHANGED_TEXTURE;
+    gDP.changed|=CHANGED_RENDERMODE|CHANGED_CYCLETYPE|CHANGED_TILE;
+    buckPadDrawn=true;
+    static bool reported=false;
+    if (!reported) { std::fprintf(stderr,"Buck Web: four-piece approved pad mesh submitted (%u vertices)\n",used);reported=true; }
+}
+
+void buckWebResetPadFrame() { buckPadCount=0; buckPadDrawn=false; }
 void buckWebRememberOutpostVertex(unsigned index, const Vertex& v) {
-    if (!buckWebOutpostOverlayEnabled() && !buckWebPlacementProbeEnabled()) return;
+    if (!buckWebOutpostOverlayEnabled() && !buckWebPlacementProbeEnabled() && !buckWebPadMeshEnabled()) return;
     auto& record = outpostVertices[index];
     record.identity.valid = false;
     if ((gSP.geometryMode & G_TEXTURE_GEN) || gSP.matrix.billboard) return;
@@ -115,8 +255,10 @@ void buckWebRememberOutpostVertex(unsigned index, const Vertex& v) {
     record.rawST = {int(v.s),int(v.t)};
     record.identity.uv = {float(v.s)*gSP.texture.scales/32.f, float(v.t)*gSP.texture.scalet/32.f};
     for (unsigned row=0;row<4;++row)
-        for (unsigned col=0;col<4;++col)
+        for (unsigned col=0;col<4;++col) {
             record.matrix[4*row+col] = gSP.matrix.combined[row][col];
+            record.model[4*row+col] = model[row][col];
+        }
     record.identity.valid = true;
 }
 
@@ -141,6 +283,7 @@ float buckWebOutpostHeight(float s,float t) {
 
 void buckWebDrawOutpostFace(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) {
     buckWebObservePlacement(ia,ib,ic);
+    buckWebDrawPad(drawer,ia,ib,ic);
     using namespace buck::web::art;
     if (!buckWebOutpostOverlayEnabled() || outpostOverlayCount>=26 ||
         !gDP.otherMode.depthCompare || !gDP.otherMode.depthUpdate) return;
