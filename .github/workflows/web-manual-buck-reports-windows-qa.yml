@@ -1,0 +1,43 @@
+name: Buck manual reports Windows QA
+on:
+  push:
+    branches: [web-manual-buck-reports-qa]
+permissions:
+  contents: read
+concurrency:
+  group: buck-manual-report-windows-qa
+  cancel-in-progress: true
+jobs:
+  player:
+    name: Experimental Windows player
+    # Keep Clang and the Visual Studio STL on a compatible toolchain image.
+    # windows-latest currently selects a newer STL than its bundled Clang supports.
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/cache@v4
+        with:
+          path: build/player/_deps
+          key: native-player-deps-${{ runner.os }}-${{ hashFiles('native/toolchain.lock.json') }}
+      - name: Configure native player with Clang
+        run: cmake -S . -B build/player -G Ninja -DBUCK_BUILD_PLAYER=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - name: Build game, renderer and compiled audio DSP
+        run: cmake --build build/player --target buck_bumble buck_native_tests buck_platform_tests buck_asset_tests buck_pak_tests buck_sdl_tests buck_report_windows_test --parallel 3
+      - name: Verify reconstructed routines
+        run: ctest --test-dir build/player --output-on-failure
+      - name: Verify executable and runtime DLLs load
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess, tempfile
+          executable = Path('build/player/buck_bumble.exe').resolve()
+          result = subprocess.run([str(executable), '--help'], capture_output=True, text=True)
+          assert result.returncode == 0 and 'Usage:' in result.stderr, result
+          with tempfile.TemporaryDirectory() as directory:
+              result = subprocess.run([str(executable), '--verify-assets'], cwd=directory, capture_output=True, text=True)
+              assert result.returncode == 0 and 'no ROM is required' in result.stdout, result
