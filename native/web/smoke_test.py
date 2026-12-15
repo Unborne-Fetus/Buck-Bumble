@@ -261,6 +261,7 @@ try:
         else:
             accessory_notice = False
             story_skip_sent = False
+            title_reselected = False
             # The authentic original introduction may play in full on a new save.
             # Only press Start after the exact rendered opening-caption words.
             until = time.monotonic() + (130 if args.live_ultrawide else 42)
@@ -275,6 +276,11 @@ try:
                     print('Confirmed the original Rural England story caption; pressing Start once.',flush=True)
                     key(page,'Enter',220)
                     story_skip_sent = True
+                elif args.live_ultrawide and story_skip_sent and not title_reselected and (title.search(words) or title_pixels(page)):
+                    snapshot(page,'title-returned-after-story')
+                    print('Start returned to the original title; choosing Start 1P Game with A.',flush=True)
+                    key(page,'j',220)
+                    title_reselected = True
                 page.wait_for_timeout(700)
             else: raise AssertionError(f'Mission briefing not recognized: {words}')
             snapshot(page, 'shock-strike-briefing')
