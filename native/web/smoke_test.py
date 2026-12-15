@@ -150,11 +150,13 @@ try:
             Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.testPad]});''')
         page.goto(url, wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
-        assert page.locator('#display-profile').input_value() == 'remaster'
-        if re.fullmatch(r'[0-9a-f]{40}', os.environ.get('GITHUB_SHA','')):
-            assert page.locator('#build-version').inner_text() == 'Web · '+os.environ['GITHUB_SHA'][:8]
-        page.click('#play')
-        assert page.locator('#display-profile').is_disabled()
+        assert page.locator('header,footer,button,select,a,#cover,#toolbar').count() == 0, 'Unexpected web chrome'
+        assert page.locator('#status').is_hidden()
+        assert page.locator('#canvas').evaluate('(c) => {const r=c.getBoundingClientRect(); return r.x===0 && r.y===0 && r.width===innerWidth && r.height===innerHeight && getComputedStyle(c).objectFit==="contain";}')
+        # Assert real drawing starts before any browser interaction.
+        page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
+        page.click('#canvas')
+        page.wait_for_function('!Module.buckAudio || Module.buckAudio.state === "running"')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_audio_tasks() >= 4', timeout=30000)
         assert page.locator('#canvas').get_attribute('data-graphics-mode') == 'remaster'
@@ -312,15 +314,8 @@ try:
         page.wait_for_timeout(1500)
         saved = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert len(saved) == 32768, 'Invalid browser save image'
-        # Pause the host independently of the original in-game pause menu.
-        page.click('#pause');page.wait_for_timeout(200)
-        lists = page.evaluate('Module._buck_web_lists()')
-        page.wait_for_timeout(500)
-        assert page.evaluate('Module._buck_web_lists()') == lists, 'Host pause did not pause game threads'
-        page.click('#pause');page.wait_for_timeout(500)
-        assert page.evaluate('Module._buck_web_lists()') > lists, 'Host resume did not resume game threads'
         # Verify the actual virtual Controller Pak survives a page reload.
-        page.reload(wait_until='networkidle');page.click('#play')
+        page.reload(wait_until='networkidle')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         restored = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert saved == restored, 'Saved Controller Pak changed across browser reload'
@@ -331,14 +326,7 @@ try:
             alt = browser.new_page(viewport={'width':1280,'height':900})
             alt.on('pageerror', lambda error: errors.append(str(error)))
             try:
-                if profile == '1080p':
-                    alt.goto(url + '?art=off', wait_until='networkidle')
-                    alt.locator('#display-profile').select_option(profile)
-                    assert re.search(r'[?&]graphics=1080p(?:&|$)',alt.url) and 'art=off' in alt.url
-                else:
-                    alt.goto(url + '?graphics=' + profile, wait_until='networkidle')
-                assert alt.locator('#display-profile').input_value() == profile
-                alt.click('#play')
+                alt.goto(url + '?graphics=' + profile + ('&art=off' if profile=='1080p' else ''), wait_until='networkidle')
                 alt.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
                 assert alt.locator('#canvas').get_attribute('data-graphics-mode') == profile
                 assert alt.evaluate('[Module.canvas.width,Module.canvas.height]') == size
