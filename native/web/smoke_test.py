@@ -75,6 +75,20 @@ def outpost_label(page):
     reference=0x80000093800003fef74002fffe60
     return (fingerprint ^ reference).bit_count()<=10
 
+def outpost_screen(page):
+    frame=Image.open(io.BytesIO(capture_canvas(page))).convert('RGB').resize((640,480))
+    def distance(rect,reference):
+        crop=frame.crop(rect)
+        mask=Image.new('L',crop.size)
+        mask.putdata([255 if min(p)>143 and max(p)-min(p)<42 else 0 for p in crop.get_flattened_data()])
+        actual=sum((v>70)<<i for i,v in enumerate(mask.resize((32,8)).get_flattened_data()))
+        return (actual^reference).bit_count()
+    if distance((78,139,552,293),0x1008000000000040004244000000002000000100000000002cc610)<=5:
+        return 'notice'
+    if distance((76,94,330,122),0x37a004a05f402ba83fc12b0616411bbe82410a1c002184a000000000)<=24:
+        return 'briefing'
+    return None
+
 def mission_pause(words):
     # The player's gold reticle can intersect the B/R in "Briefing" behind the
     # transparent menu. Require the distinctive mission-only label while allowing
@@ -181,17 +195,37 @@ try:
             else: raise AssertionError('Original Outpost mission label not matched in selector')
             snapshot(page,'outpost-selected')
             key(page,'j')
-        accessory_notice = False
-        for _ in range(30):
-            words = ocr(page)
-            if re.search(r'OUTP[O0]ST|MISSION[\s\W]*[O0][7T]|PRESS[\s\W]*(?:A|START)[\s\W]*TO[\s\W]*(?:START|BEGIN|CONTINUE)|MISSION[\s\W]*BRIEFING' if args.outpost else r'SHOCK[\s\W]*STRIKE', words): break
-            if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
-                snapshot(page, 'controller-pak-notice')
-                key(page, 'j');accessory_notice = True
-            page.wait_for_timeout(700)
-        else: raise AssertionError(f'Mission briefing not recognized: {words}')
-        snapshot(page, 'outpost-briefing' if args.outpost else 'shock-strike-briefing')
-        key(page, 'j');page.wait_for_timeout(6000)
+        if args.outpost:
+            for _ in range(35):
+                screen=outpost_screen(page)
+                if screen=='briefing': break
+                if screen=='notice':
+                    snapshot(page,'controller-pak-notice')
+                    key(page,'j',220)
+                    page.wait_for_timeout(1600)
+                else:
+                    page.wait_for_timeout(500)
+            else: raise AssertionError(f'Original Outpost briefing header not rendered: {ocr(page)}')
+            snapshot(page,'outpost-briefing')
+            # Only a real briefing accepts A to enter gameplay. The preceding
+            # accessory prompt consumes the same input but does not start play.
+            for _ in range(5):
+                if outpost_screen(page)!='briefing': break
+                key(page,'j',220)
+                page.wait_for_timeout(3000)
+            else: raise AssertionError('Outpost briefing did not dismiss with A')
+        else:
+            accessory_notice = False
+            for _ in range(30):
+                words = ocr(page)
+                if re.search(r'SHOCK[\s\W]*STRIKE', words): break
+                if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
+                    snapshot(page, 'controller-pak-notice')
+                    key(page, 'j');accessory_notice = True
+                page.wait_for_timeout(700)
+            else: raise AssertionError(f'Mission briefing not recognized: {words}')
+            snapshot(page, 'shock-strike-briefing')
+            key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
         if not args.outpost: key(page, 'w', 800);key(page, 'Space', 800)
         for attempt in range(8):
