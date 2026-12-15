@@ -183,6 +183,11 @@ if(BUCK_BUILD_PLAYER)
     VERBATIM)
 
   target_link_libraries(buck_bumble PRIVATE buck_game buck_assets buck_pak_storage librecomp ultramodern Threads::Threads rt64)
+  if(WIN32)
+    target_sources(buck_bumble PRIVATE native/host/report_windows.cpp)
+    target_link_libraries(buck_bumble PRIVATE winhttp bcrypt user32 gdi32)
+    target_compile_definitions(buck_bumble PRIVATE BUCK_REPORT_VERSION="${PROJECT_VERSION}")
+  endif()
   buck_bundle_assets(buck_bumble)
   target_compile_definitions(buck_bumble PRIVATE BUCK_RENDER_PLAYER SDL_MAIN_HANDLED)
   target_include_directories(buck_bumble PRIVATE native/recompiled native/include native/third_party
