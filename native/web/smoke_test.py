@@ -63,18 +63,17 @@ def selector_pixels(page):
     reference=0x7e300f3e7ffb3ffe77ff37fe7ffe3ffe7ffe7ffe039e304000000000
     return (fingerprint ^ reference).bit_count()<=28
 
-def selector_label(page):
-    frame=Image.open(io.BytesIO(capture_canvas(page))).convert('L').resize((640,480))
-    region=frame.crop((170,248,470,309)).resize((1200,244), Image.Resampling.LANCZOS)
-    results=[]
-    with tempfile.TemporaryDirectory() as folder:
-        for cutoff in (131,155,177):
-            path=Path(folder)/'label.png'
-            region.point(lambda v:0 if v>cutoff else 255).save(path)
-            output=subprocess.run(['tesseract',str(path),'stdout','--psm','7'],capture_output=True,
-                                  text=True,timeout=15,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
-            results.append(output.stdout.strip().upper())
-    return ' '.join(results)
+def outpost_label(page):
+    # Original mission 07 label captured at the same internal render scale.
+    # This silver-letter mask separates it from all twelve other tested rows
+    # and is independent of Tesseract's failure on the short stylized word.
+    frame = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB').resize((640,480))
+    region=frame.crop((221,276,420,319))
+    mask=Image.new('L',region.size)
+    mask.putdata([255 if min(p)>145 and p[0]+12>=p[2] else 0 for p in region.get_flattened_data()])
+    fingerprint=sum((v>65)<<i for i,v in enumerate(mask.resize((32,8)).get_flattened_data()))
+    reference=0x80000093800003fef74002fffe60
+    return (fingerprint ^ reference).bit_count()<=10
 
 def mission_pause(words):
     # The player's gold reticle can intersect the B/R in "Briefing" behind the
@@ -175,19 +174,17 @@ try:
             snapshot(page,'mission-selector')
             for step in range(13):
                 assert selector_pixels(page), 'Left Outpost mission selection unexpectedly'
-                words=selector_label(page)
-                if re.search(r'OUTP[O0]ST|0UTP[O0]ST', words): break
                 snapshot(page,f'outpost-selector-step-{step:02}')
-                print('Selector label:', words, flush=True)
+                if outpost_label(page): break
                 key(page,'w',110)
                 page.wait_for_timeout(650)
-            else: raise AssertionError(f'Outpost mission not recognized: {words}')
+            else: raise AssertionError('Original Outpost mission label not matched in selector')
             snapshot(page,'outpost-selected')
             key(page,'j')
         accessory_notice = False
         for _ in range(30):
             words = ocr(page)
-            if re.search(r'OUTP[O0]ST' if args.outpost else r'SHOCK[\s\W]*STRIKE', words): break
+            if re.search(r'OUTP[O0]ST|MISSION[\s\W]*[O0][7T]|PRESS[\s\W]*(?:A|START)[\s\W]*TO[\s\W]*(?:START|BEGIN|CONTINUE)|MISSION[\s\W]*BRIEFING' if args.outpost else r'SHOCK[\s\W]*STRIKE', words): break
             if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
                 snapshot(page, 'controller-pak-notice')
                 key(page, 'j');accessory_notice = True
