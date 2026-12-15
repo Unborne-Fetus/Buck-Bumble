@@ -29,6 +29,10 @@ on the player's computer. Saves use IndexedDB at `/persist/controller1.mpk` and
 synchronize automatically after file changes. Clearing site data clears saves.
 
 Keyboard: WASD stick, J A, K B, Space Z, Enter Start, Q/E L/R, arrows C buttons.
+A standard browser-detected gamepad uses its left stick to steer, A/B for select/back,
+Start to pause, left trigger to fire, shoulders for L/R, and right stick for camera
+buttons. Press a gamepad button after Play to activate it. The keyboard remains
+available. Browser gamepad rumble is not implemented.
 Press J to skip the story, select Start 1P Game, and continue past the original
 accessory notice. Enter opens the in-game pause menu.
 The browser uses a 2× internal scene scale by default. The original art and

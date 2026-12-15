@@ -104,6 +104,8 @@ try:
         page.on('console', lambda message: logs.append(f'{message.type}: {message.text}'))
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script('''window.audioProbe={frames:0,peak:0};const realStart=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){if(this.buffer){const data=this.buffer.getChannelData(0);audioProbe.frames+=data.length;for(let i=0;i<data.length;i+=16)audioProbe.peak=Math.max(audioProbe.peak,Math.abs(data[i]));}return realStart.apply(this,args);};''')
+        page.add_init_script('''window.testPad=null;
+            Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.testPad]});''')
         page.goto(url, wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
         page.click('#play')
@@ -144,6 +146,19 @@ try:
         snapshot(page, 'shock-strike-briefing')
         key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
+        page.locator('#canvas').focus()
+        page.evaluate('''() => {
+            window.inputProbe=[];
+            const original=Module._buck_web_input;
+            Module._buck_web_input=(...args)=>{ inputProbe.push(args); return original(...args); };
+            window.testPad={connected:true,mapping:'standard',axes:[0.5,-0.25,0.05,0.03],
+              buttons:Array.from({length:16},(_,i)=>({pressed:i===6,value:i===6?0.8:0}))};
+        }''')
+        page.wait_for_function('inputProbe.some(([b,x,y])=>b===0x2000 && x===40 && y===20)', timeout=5000)
+        page.evaluate('testPad=null')
+        page.wait_for_function('inputProbe.at(-1).every(x=>x===0)', timeout=5000)
+        milestones.append('standard virtual gamepad fire and axes; disconnect neutral')
+
         key(page, 'w', 800);key(page, 'Space', 800)
         for attempt in range(8):
             key(page, 'Enter');page.wait_for_timeout(1000)

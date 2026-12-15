@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -31,6 +32,8 @@ jobs:
         with:
           version: '4.0.19'
           actions-cache-folder: emsdk-cache
+      - name: Check standard gamepad mapping
+        run: node native/web/input.test.cjs
       - name: Build recovered game and WebGL player
         run: |
           emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUCK_BUILD_WEB=ON -DBUILD_TESTING=OFF
@@ -57,6 +60,20 @@ jobs:
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/web/
+      - name: Wait for this run's Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for attempt in {1..12}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$ARTIFACT_NAME"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Expected Pages artifact did not become visible for this exact run."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deploy
         with:

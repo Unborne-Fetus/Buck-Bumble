@@ -6,15 +6,37 @@ var Module;
   let running = false, paused = false, muted = false, syncing = false, savedMtime = -1;
   const keys = new Set();
   const bindings = {KeyJ:0x8000,KeyK:0x4000,Space:0x2000,Enter:0x1000,KeyQ:0x20,KeyE:0x10,ArrowUp:8,ArrowDown:4,ArrowLeft:2,ArrowRight:1};
+  let lastInput='', tabFocused=document.hasFocus();
   function input() {
-    if (!running) return;
-    let buttons=0;for(const key of keys)buttons|=bindings[key]||0;
-    Module._buck_web_input(buttons,(keys.has('KeyD')?80:0)-(keys.has('KeyA')?80:0),(keys.has('KeyW')?80:0)-(keys.has('KeyS')?80:0));
+    if (!running || paused || !tabFocused || document.hidden ||
+        ![canvas,document.body].includes(document.activeElement)) return;
+    let kb=0;for(const key of keys)kb|=bindings[key]||0;
+    let pads=[];
+    try { pads=navigator.getGamepads?.()||[]; } catch { /* Keyboard remains available. */ }
+    const pad=globalThis.BuckControls?.read(pads)||{buttons:0,x:0,y:0};
+    const dx=(keys.has('KeyD')?80:0)-(keys.has('KeyA')?80:0);
+    const dy=(keys.has('KeyW')?80:0)-(keys.has('KeyS')?80:0);
+    const x=keys.has('KeyD')||keys.has('KeyA') ? dx : pad.x;
+    const y=keys.has('KeyW')||keys.has('KeyS') ? dy : pad.y;
+    const next=[kb|pad.buttons,x,y];
+    const signature=next.join(',');
+    if(signature===lastInput)return;
+    lastInput=signature;Module._buck_web_input(...next);
   }
-  function release() { keys.clear();if(running)Module._buck_web_clear_input(); }
+  function pollInput() {
+    if (!running) return;
+    input();
+    requestAnimationFrame(pollInput);
+  }
+  function release() {
+    keys.clear();lastInput='';
+    if(running)Module._buck_web_clear_input();
+  }
   document.addEventListener('keydown', e => { if(!running || ![canvas,document.body].includes(document.activeElement))return;if(e.code in bindings || ['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);input();} });
   document.addEventListener('keyup',e=>{keys.delete(e.code);input();});
-  window.addEventListener('blur',release);
+  window.addEventListener('blur',()=>{tabFocused=false;release();});
+  window.addEventListener('focus',()=>{tabFocused=true;input();});
+  canvas.addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
   function fail(message) { release();running=false;if(Module?.buckAudioOutput)Module.buckAudioOutput.gain.value=0;document.body.classList.add('error');status.textContent=message;play.textContent='Reload to retry';play.disabled=false;play.onclick=()=>location.reload();$('cover').hidden=false;$('cover').style.display='flex';$('progress').hidden=true; }
   function syncSave() {
@@ -47,6 +69,7 @@ var Module;
               Module.buckPersistent=true;
             } catch(error) { console.warn('Persistent storage unavailable',error);$('save-status').textContent='Private browser storage: progress may be lost when this tab closes.'; }
             running=true;Module.buckReady=true;$('cover').style.display='none';$('pause').disabled=false;$('game-state').innerHTML='<i></i> NOW PLAYING';canvas.focus();
+            requestAnimationFrame(pollInput);
             setInterval(syncSave,1000);Module.callMain([]);
           } catch(error) { fail(error.message); }
         }
