@@ -1,0 +1,44 @@
+name: Observe approved Buck placement identities (QA only)
+on:
+  push:
+    branches: [web-approved-placement-observe-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '4.0.19'
+          actions-cache-folder: emsdk-cache
+      - name: Check standard gamepad mapping
+        run: node native/web/input.test.cjs
+      - name: Build recovered game and WebGL player
+        run: |
+          emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUCK_BUILD_WEB=ON -DBUILD_TESTING=OFF
+          cmake --build build/web --target buck_web --parallel 4
+          python native/web/package.py build/web dist/web
+      - name: Install browser validation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install -r native/web/requirements-test.txt
+          python -m playwright install --with-deps chromium
+      - name: Replay original Shock Strike with stock art and no substitutions
+        run: python native/web/smoke_test.py --directory dist/web --artifacts test-results/placement --placement-probe
+      - name: Report observed identities
+        if: always()
+        run: |
+          grep -F 'Buck Web placement probe' test-results/placement/browser.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Buck-Web-Placement-Observations
+          path: test-results/placement/
