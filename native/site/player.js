@@ -46,6 +46,22 @@ var Module;
               await new Promise((resolve,reject)=>Module.FS.syncfs(true,error=>error?reject(error):resolve()));
               Module.buckPersistent=true;
             } catch(error) { console.warn('Persistent storage unavailable',error);$('save-status').textContent='Private browser storage: progress may be lost when this tab closes.'; }
+            const graphics = new URLSearchParams(location.search);
+            if (graphics.get('art') === 'outpost' && graphics.get('graphics') !== 'classic') {
+              try {
+                const response = await fetch('outpost-paving.png', {signal:AbortSignal.timeout(5000)});
+                if (!response.ok) throw new Error('optional paving image unavailable');
+                const bitmap = await createImageBitmap(await response.blob(), {colorSpaceConversion:'none'});
+                try {
+                  if (bitmap.width !== 512 || bitmap.height !== 512) throw new Error('unexpected paving size');
+                  const mat = document.createElement('canvas');
+                  mat.width = mat.height = 512;
+                  const ctx = mat.getContext('2d', {willReadFrequently:true});
+                  ctx.drawImage(bitmap, 0, 0);
+                  Module.FS.writeFile('/buck-outpost.rgba', new Uint8Array(ctx.getImageData(0,0,512,512).data));
+                } finally { bitmap.close(); }
+              } catch (error) { console.warn('Using original Outpost artwork', error); }
+            }
             running=true;Module.buckReady=true;$('cover').style.display='none';$('pause').disabled=false;$('game-state').innerHTML='<i></i> NOW PLAYING';canvas.focus();
             setInterval(syncSave,1000);Module.callMain([]);
           } catch(error) { fail(error.message); }

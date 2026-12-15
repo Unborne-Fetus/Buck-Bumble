@@ -8,6 +8,7 @@
 #include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 #include <cstring>
+#include <vector>
 #include <cwchar>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +34,28 @@ EM_JS(void, buck_web_publish_display_mode, (int id, int width, int height), {
     canvas.dataset.graphicsMode = ['classic', 'remaster', 'high', 'wide'][id];
     canvas.style.aspectRatio = width + ' / ' + height;
 });
+
+extern void buckWebResetOutpostFrame();
+const unsigned char* buckWebOutpostPixels() {
+    static const auto pixels=[]() {
+        std::vector<unsigned char> out(512u*512u*4u);
+        auto* f=std::fopen("/buck-outpost.rgba", "rb");
+        if (!f) return std::vector<unsigned char>{};
+        const auto count=std::fread(out.data(),1,out.size(),f);
+        const bool exact=count==out.size() && std::fgetc(f)==EOF;
+        std::fclose(f);
+        uint64_t checksum=1469598103934665603ull;
+        for (auto v:out) checksum=(checksum^v)*1099511628211ull;
+        if (!exact || checksum!=0x211863387e3458fcull) out.clear();
+        return out;
+    }();
+    return pixels.empty() ? nullptr : pixels.data();
+}
+static bool buckOutpostVisible = true;
+bool buckWebOutpostOverlayEnabled() { return buckOutpostVisible && buckWebOutpostPixels()!=nullptr; }
+extern "C" EMSCRIPTEN_KEEPALIVE void buck_web_outpost_toggle(int enabled) {
+    buckOutpostVisible = enabled != 0;
+}
 
 namespace {
 struct DisplayMode { int width, height; unsigned renderScale; bool wide; };
@@ -170,6 +193,7 @@ void graphics_init() {
     api().InitiateGFX(info);if(!api().RomOpen())std::exit(3);
 }
 void graphics_task(uint32_t task) {
+    if (buckWebOutpostOverlayEnabled()) buckWebResetOutpostFrame();
     copy_task(gpu_dmem+0xfc0,task);
     api().ProcessDList();
     dwnd().getDrawer().flush();

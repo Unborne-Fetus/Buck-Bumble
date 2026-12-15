@@ -21,6 +21,7 @@ parser.add_argument('--directory', type=Path)
 parser.add_argument('--url')
 parser.add_argument('--artifacts', type=Path, default=Path('test-results/web'))
 parser.add_argument('--chromium')
+parser.add_argument('--outpost', action='store_true')
 args = parser.parse_args()
 args.artifacts.mkdir(parents=True, exist_ok=True)
 server = None
@@ -104,7 +105,7 @@ try:
         page.on('console', lambda message: logs.append(f'{message.type}: {message.text}'))
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script('''window.audioProbe={frames:0,peak:0};const realStart=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){if(this.buffer){const data=this.buffer.getChannelData(0);audioProbe.frames+=data.length;for(let i=0;i<data.length;i+=16)audioProbe.peak=Math.max(audioProbe.peak,Math.abs(data[i]));}return realStart.apply(this,args);};''')
-        page.goto(url, wait_until='networkidle')
+        page.goto(url + ('?art=outpost' if args.outpost else ''), wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
         page.click('#play')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
@@ -131,20 +132,43 @@ try:
         snapshot(page, 'title-menu')
         image = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
         assert len(image.getcolors(image.width*image.height) or []) >= 24, 'Game canvas lacks real rendered detail'
+        if args.outpost:
+            def pad(bits):
+                page.evaluate('(bits)=>Module._buck_web_input(bits,0,0)',bits)
+                page.wait_for_timeout(300)
+            for button in (0x100,0x400,0x400,0x100):
+                pad(0x2000|button);pad(0x2000)
+            pad(0)
+            for button in (0x100,0x800,0x400,0x200,0x200,0x800,0x100,0x100):
+                pad(button);pad(0)
         key(page, 'j')
+        if args.outpost:
+            for attempt in range(6):
+                words = ocr(page)
+                if 'MISSION' in words and re.search(r'\b0?[1-7]\b', words): break
+                page.wait_for_timeout(700)
+            else: raise AssertionError(f'Native mission selector not found: {words}')
+            for step in range(10):
+                words=ocr(page)
+                if re.search(r'OUTP[O0]ST', words): break
+                key(page,'w',60)
+                page.wait_for_timeout(550)
+            else: raise AssertionError(f'Outpost mission not recognized: {words}')
+            snapshot(page,'outpost-selected')
+            key(page,'j')
         accessory_notice = False
         for _ in range(30):
             words = ocr(page)
-            if re.search(r'SHOCK[\s\W]*STRIKE', words): break
+            if re.search(r'OUTP[O0]ST' if args.outpost else r'SHOCK[\s\W]*STRIKE', words): break
             if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
                 snapshot(page, 'controller-pak-notice')
                 key(page, 'j');accessory_notice = True
             page.wait_for_timeout(700)
         else: raise AssertionError(f'Mission briefing not recognized: {words}')
-        snapshot(page, 'shock-strike-briefing')
+        snapshot(page, 'outpost-briefing' if args.outpost else 'shock-strike-briefing')
         key(page, 'j');page.wait_for_timeout(6000)
         snapshot(page, 'mission-running')
-        key(page, 'w', 800);key(page, 'Space', 800)
+        if not args.outpost: key(page, 'w', 800);key(page, 'Space', 800)
         for attempt in range(8):
             key(page, 'Enter');page.wait_for_timeout(1000)
             # Read settled pause frames before toggling Start again. A missed
@@ -159,6 +183,31 @@ try:
             page.wait_for_timeout(750)
         else: raise AssertionError(f'In-mission pause menu not recognized: {words}')
         snapshot(page, 'mission-pause-menu')
+        if args.outpost:
+            def capture_art(on):
+                page.evaluate('(enabled)=>Module._buck_web_outpost_toggle(enabled)',int(on))
+                page.wait_for_timeout(1000)
+                return Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
+            orig=capture_art(False)
+            new=capture_art(True)
+            again=capture_art(True)
+            last=capture_art(False)
+            # Keep the overlay comparison below the pulsing menu.
+            region=(90, 367, 606, 440)
+            stable=changed=0
+            for a,b,c,d in zip(orig.crop(region).get_flattened_data(), new.crop(region).get_flattened_data(),
+                               again.crop(region).get_flattened_data(), last.crop(region).get_flattened_data()):
+                if a==d and b==c: stable+=1;changed+=max(abs(x-y) for x,y in zip(a,b))>=3
+            orig.save(args.artifacts/'outpost-stock.png')
+            new.save(args.artifacts/'outpost-relief.png')
+            assert any('approved Outpost relief drawn' in message for message in logs), 'No approved Outpost floor face was observed'
+            assert stable > 9000 and changed > 300, f'No stable Outpost floor improvement: {stable=} {changed=}'
+            assert not errors, errors
+            status={'outpost_overlay_verified': True, 'stable_floor_pixels': stable, 'changed_floor_pixels': changed}
+            (args.artifacts/'report.json').write_text(json.dumps(status,indent=2)+'\n')
+            print(status, flush=True)
+            raise SystemExit(0)
+
         audio = page.evaluate('audioProbe')
         assert audio['frames'] > 32000 and audio['peak'] > .001, f'No non-silent game audio: {audio}'
         page.wait_for_function('window.Module.buckPersistent===true', timeout=5000)
