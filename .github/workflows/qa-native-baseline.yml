@@ -1,0 +1,38 @@
+name: Cache the existing Linux player for renderer QA
+on:
+  push:
+    branches: [qa/buck-native-baseline]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the standard build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev libdbus-1-dev libx11-dev libxrandr-dev
+      - name: Compile the unmodified native player
+        run: |
+          cmake -S . -B build/native-baseline -G Ninja -DBUCK_BUILD_PLAYER=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/native-baseline --target buck_bumble --parallel 3
+          build/native-baseline/buck_bumble --version
+          build/native-baseline/buck_bumble --verify-assets
+      - name: Cache only reusable build products, without game assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          b=build/native-baseline
+          mkdir -p build/reusable
+          cp "$b/compile_commands.json" build/reusable/
+          ninja -C "$b" -t commands buck_bumble | tail -n1 >build/reusable/link-buck.txt
+          find "$b" -type f ! -path '*/assets/*' \( -name '*.o' -o -name '*.a' -o -name '*.h' -o -name '*.inc' \) ! -path '*/_deps/*-src/*' ! -path '*/.git/*' -print0 | \
+            tar --null -czf build/reusable/native-build-products.tar.gz -T -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Buck-unmodified-Linux-build-products
+          path: build/reusable/
+          retention-days: 1
+          if-no-files-found: error
