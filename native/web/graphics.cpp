@@ -46,7 +46,12 @@ const unsigned char* buckWebOutpostPixels() {
         std::fclose(f);
         uint64_t checksum=1469598103934665603ull;
         for (auto v:out) checksum=(checksum^v)*1099511628211ull;
-        if (!exact || checksum!=0x211863387e3458fcull) out.clear();
+        if (!exact || checksum!=0x211863387e3458fcull) {
+            std::fprintf(stderr,"Buck Web: Outpost art failed exact pixel verification\n");
+            out.clear();
+        } else {
+            std::fprintf(stderr,"Buck Web: approved Outpost art pixels loaded\n");
+        }
         return out;
     }();
     return pixels.empty() ? nullptr : pixels.data();

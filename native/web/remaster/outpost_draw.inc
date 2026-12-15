@@ -72,7 +72,18 @@ void buckWebDrawOutpostFace(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsig
         !gDP.otherMode.depthCompare || !gDP.otherMode.depthUpdate) return;
     const auto &a=outpostVertices[ia],&b=outpostVertices[ib],&c=outpostVertices[ic];
     const auto key=faceKey({a.identity,b.identity,c.identity});
-    if (!matchesOutpostFloor(key,kOutpostTile,true) || !buckWebOutpostTileMatches()) return;
+    if (!matchesOutpostFloor(key,kOutpostTile,true)) return;
+    static bool matched=false;
+    if (!matched) {
+        std::fprintf(stderr,"Buck Web: native Outpost floor key matched (%016llx)\n",static_cast<unsigned long long>(key));
+        matched=true;
+    }
+    if (!buckWebOutpostTileMatches()) return;
+    static bool matchedTile=false;
+    if (!matchedTile) {
+        std::fprintf(stderr,"Buck Web: native Outpost floor and TMEM matched\n");
+        matchedTile=true;
+    }
     if (a.matrix!=b.matrix || a.matrix!=c.matrix) return;
     const auto A=*drawer.getVertexPtr(ia),B=*drawer.getVertexPtr(ib),C=*drawer.getVertexPtr(ic);
     if (A.modify || B.modify || C.modify || A.HWLight || B.HWLight || C.HWLight ||

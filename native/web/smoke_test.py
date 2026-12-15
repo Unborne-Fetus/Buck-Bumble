@@ -51,6 +51,31 @@ def title_pixels(page):
     reference = 0x3c00fe00ff00ff81ff81ff81ff837f013f01fb81ff81ff01ff007e00000
     return (fingerprint ^ reference).bit_count() <= 12
 
+def selector_pixels(page):
+    # The real selector has a distinctive flat gold SELECT MISSION banner.
+    # The original silver mission digits are stylized; OCR read 01 as O4/OL.
+    frame = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB').resize((640,480))
+    region=frame.crop((100,20,540,106))
+    mask=Image.new('L',region.size)
+    mask.putdata([255 if r>115 and g>105 and b<min(r,g)*.65 else 0 for r,g,b in region.get_flattened_data()])
+    pixels=mask.resize((32,8)).get_flattened_data()
+    fingerprint=sum((v>62)<<i for i,v in enumerate(pixels))
+    reference=0x7e300f3e7ffb3ffe77ff37fe7ffe3ffe7ffe7ffe039e304000000000
+    return (fingerprint ^ reference).bit_count()<=28
+
+def selector_label(page):
+    frame=Image.open(io.BytesIO(capture_canvas(page))).convert('L').resize((640,480))
+    region=frame.crop((170,248,470,309)).resize((1200,244), Image.Resampling.LANCZOS)
+    results=[]
+    with tempfile.TemporaryDirectory() as folder:
+        for cutoff in (131,155,177):
+            path=Path(folder)/'label.png'
+            region.point(lambda v:0 if v>cutoff else 255).save(path)
+            output=subprocess.run(['tesseract',str(path),'stdout','--psm','7'],capture_output=True,
+                                  text=True,timeout=15,check=True,env={**os.environ,'OMP_THREAD_LIMIT':'1'})
+            results.append(output.stdout.strip().upper())
+    return ' '.join(results)
+
 def mission_pause(words):
     # The player's gold reticle can intersect the B/R in "Briefing" behind the
     # transparent menu. Require the distinctive mission-only label while allowing
@@ -143,16 +168,19 @@ try:
                 pad(button);pad(0)
         key(page, 'j')
         if args.outpost:
-            for attempt in range(6):
-                words = ocr(page)
-                if 'MISSION' in words and re.search(r'\b0?[1-7]\b', words): break
-                page.wait_for_timeout(700)
-            else: raise AssertionError(f'Native mission selector not found: {words}')
-            for step in range(10):
-                words=ocr(page)
-                if re.search(r'OUTP[O0]ST', words): break
-                key(page,'w',60)
-                page.wait_for_timeout(550)
+            for attempt in range(12):
+                if selector_pixels(page): break
+                page.wait_for_timeout(500)
+            else: raise AssertionError(f'Native mission selector banner not found: {ocr(page)}')
+            snapshot(page,'mission-selector')
+            for step in range(13):
+                assert selector_pixels(page), 'Left Outpost mission selection unexpectedly'
+                words=selector_label(page)
+                if re.search(r'OUTP[O0]ST|0UTP[O0]ST', words): break
+                snapshot(page,f'outpost-selector-step-{step:02}')
+                print('Selector label:', words, flush=True)
+                key(page,'w',110)
+                page.wait_for_timeout(650)
             else: raise AssertionError(f'Outpost mission not recognized: {words}')
             snapshot(page,'outpost-selected')
             key(page,'j')
@@ -202,8 +230,17 @@ try:
             new.save(args.artifacts/'outpost-relief.png')
             assert any('approved Outpost relief drawn' in message for message in logs), 'No approved Outpost floor face was observed'
             assert stable > 9000 and changed > 300, f'No stable Outpost floor improvement: {stable=} {changed=}'
+
+            hud=(410,27,592,77)
+            hudStable=hudChanged=0
+            for a,b,c,d in zip(orig.crop(hud).get_flattened_data(), new.crop(hud).get_flattened_data(),
+                               again.crop(hud).get_flattened_data(), last.crop(hud).get_flattened_data()):
+                if a==d and b==c:
+                    hudStable+=1
+                    hudChanged+=max(abs(x-y) for x,y in zip(a,b))>=3
+            assert hudStable>4000 and hudChanged==0, f'Unrelated HUD changed: {hudStable=} {hudChanged=}'
             assert not errors, errors
-            status={'outpost_overlay_verified': True, 'stable_floor_pixels': stable, 'changed_floor_pixels': changed}
+            status={'hud_control_unchanged':hudStable,'outpost_overlay_verified': True, 'stable_floor_pixels': stable, 'changed_floor_pixels': changed}
             (args.artifacts/'report.json').write_text(json.dumps(status,indent=2)+'\n')
             print(status, flush=True)
             raise SystemExit(0)
