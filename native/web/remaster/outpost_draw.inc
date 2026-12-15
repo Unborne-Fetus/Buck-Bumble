@@ -3,6 +3,7 @@
 #include "outpost_identity.hpp"
 #include "buck_approved_outpost_height.inc"
 #include <cstdio>
+#include <emscripten.h>
 
 extern bool buckWebOutpostOverlayEnabled();
 extern const unsigned char* buckWebOutpostPixels();
@@ -12,6 +13,7 @@ using buck::web::art::SourceVertex;
 struct OutpostVertex {
     SourceVertex identity;
     std::array<float, 3> local;
+    std::array<int, 2> rawST;
     std::array<float, 16> matrix;
 };
 std::array<OutpostVertex, INDEXMAP_SIZE> outpostVertices{};
@@ -24,8 +26,78 @@ void buckWebResetOutpostFrame() {
 }
 
 namespace {
+
+/* QA only: runtime opt-in via ?placementProbe=1. Never touches render state. */
+bool buckWebPlacementProbeEnabled() {
+    static const bool enabled = EM_ASM_INT({
+        return typeof location !== 'undefined' &&
+            new URLSearchParams(location.search).get('placementProbe') === '1';
+    });
+    return enabled;
+}
+constexpr int ProbePadXYZ[] = {-10,232,41,41,232,-10,-80,232,-80,-80,232,59,-10,232,41,-80,232,-80,41,232,-10,60,232,-80,-80,232,-80};
+constexpr int ProbeGrassXYZUV[] = {45,0,48,3250,544,39,0,37,2978,436,13,90,20,2432,471,17,91,25,2571,543,45,0,48,3250,544,13,90,20,2432,471,33,0,47,2955,744,45,0,48,3250,544,17,91,25,2571,543,11,90,26,2432,676,33,0,47,2955,744,17,91,25,2571,543,39,0,37,2978,436,33,0,47,2955,744,11,90,26,2432,676,11,90,26,2432,676,17,91,25,2571,543,13,90,20,2432,471,13,90,20,2432,471,39,0,37,2978,436,11,90,26,2432,676,-18,67,-48,2432,471,-20,67,-54,2432,676,-22,68,-49,2571,543,-41,0,-40,3250,544,-33,0,-38,2978,436,-18,67,-48,2432,471,-22,68,-49,2571,543,-41,0,-40,3250,544,-18,67,-48,2432,471,-35,0,-48,2955,744,-41,0,-40,3250,544,-22,68,-49,2571,543,-20,67,-54,2432,676,-35,0,-48,2955,744,-22,68,-49,2571,543,-33,0,-38,2978,436,-35,0,-48,2955,744,-20,67,-54,2432,676,-18,67,-48,2432,471,-33,0,-38,2978,436,-20,67,-54,2432,676};
+
+static_assert(sizeof(ProbePadXYZ)/sizeof(int) == 27);
+static_assert(sizeof(ProbeGrassXYZUV)/sizeof(int) == 210);
+bool buckWebProbeFace(const OutpostVertex* const (&v)[3], const int* data, unsigned stride) {
+    unsigned seen=0;
+    for (unsigned a=0;a<3;++a) {
+        bool matched=false;
+        for (unsigned b=0;b<3;++b) {
+            if ((seen & (1u<<b)) != 0) continue;
+            bool same=true;
+            for (unsigned axis=0;axis<3;++axis) same &= v[a]->local[axis] == data[b*stride+axis];
+            if (stride==5) for (unsigned axis=0;axis<2;++axis)
+                same &= v[a]->rawST[axis] == data[b*stride+3+axis];
+            if (same) { seen |= 1u<<b; matched=true; break; }
+        }
+        if (!matched) return false;
+    }
+    return true;
+}
+void buckWebObservePlacement(unsigned a,unsigned b,unsigned c) {
+    if (!buckWebPlacementProbeEnabled()) return;
+    const OutpostVertex* const vertices[3]={&outpostVertices[a],&outpostVertices[b],&outpostVertices[c]};
+    for (const auto* x:vertices) if (!x->identity.valid) return;
+    if (!gSP.texture.on || !gSP.textureTile[0] || !gDP.otherMode.depthCompare ||
+        !gDP.otherMode.depthUpdate) return;
+    const auto& t=*gSP.textureTile[0];
+    const int rows=int(t.lrt)-int(t.ult)+1;
+    const unsigned start=unsigned(t.tmem)*8u;
+    if (t.textureMode!=TEXTUREMODE_NORMAL || t.size==G_IM_SIZ_32b || rows<=0 || rows>128 ||
+        !t.line || start>=4096u) return;
+    const unsigned bytes=unsigned(t.line)*8u*unsigned(rows);
+    if (!bytes || bytes>4096u-start) return;
+    using namespace buck::web::art;
+    auto h=kHashSeed;
+    auto* raw=reinterpret_cast<const std::uint8_t*>(&TMEM[t.tmem]);
+    for (unsigned k=0;k<bytes;++k) h=(h^raw[k])*kHashPrime;
+    unsigned role=0;
+    for (unsigned i=0;i<3;++i) if (buckWebProbeFace(vertices,ProbePadXYZ+9*i,3)) role=1;
+    for (unsigned i=0;i<14 && !role;++i) if (buckWebProbeFace(vertices,ProbeGrassXYZUV+15*i,5)) role=2;
+    // A negative is only reported when a prior exact geometry hit used the same tile bytes.
+    static std::array<std::uint64_t,2> seenTile{};
+    if (role) seenTile[role-1]=h;
+    const unsigned relevant=role ? role : (seenTile[0]==h ? 1 : (seenTile[1]==h ? 2 : 0));
+    if (!relevant) return;
+    const auto world=faceKey({vertices[0]->identity,vertices[1]->identity,vertices[2]->identity});
+    if (!world) return;
+    static std::array<std::array<std::uint64_t,64>,4> seen{};
+    static std::array<unsigned,4> count{};
+    const unsigned bucket=(relevant-1)*2+(role?0:1);
+    const auto id=(world^h)*kHashPrime;
+    const auto begin=seen[bucket].begin(),end=begin+count[bucket];
+    if (count[bucket]>=64 || std::find(begin,end,id)!=end) return;
+    seen[bucket][count[bucket]++]=id;
+    std::fprintf(stderr,"Buck Web placement probe %s %s face=%016llx tmem=%016llx bytes=%u fmt=%u size=%u line=%u lut=%u\n",
+        relevant==1?"pad":"grass",role?"known-local-face":"same-tile-other-face",
+        static_cast<unsigned long long>(world),static_cast<unsigned long long>(h),bytes,
+        unsigned(t.format),unsigned(t.size),unsigned(t.line),unsigned(gDP.otherMode.textureLUT));
+}
+
 void buckWebRememberOutpostVertex(unsigned index, const Vertex& v) {
-    if (!buckWebOutpostOverlayEnabled()) return;
+    if (!buckWebOutpostOverlayEnabled() && !buckWebPlacementProbeEnabled()) return;
     auto& record = outpostVertices[index];
     record.identity.valid = false;
     if ((gSP.geometryMode & G_TEXTURE_GEN) || gSP.matrix.billboard) return;
@@ -40,6 +112,7 @@ void buckWebRememberOutpostVertex(unsigned index, const Vertex& v) {
         record.identity.position[k] = world[k]/world[3];
         record.local[k] = local[k];
     }
+    record.rawST = {int(v.s),int(v.t)};
     record.identity.uv = {float(v.s)*gSP.texture.scales/32.f, float(v.t)*gSP.texture.scalet/32.f};
     for (unsigned row=0;row<4;++row)
         for (unsigned col=0;col<4;++col)
@@ -67,6 +140,7 @@ float buckWebOutpostHeight(float s,float t) {
 }
 
 void buckWebDrawOutpostFace(GraphicsDrawer& drawer,unsigned ia,unsigned ib,unsigned ic) {
+    buckWebObservePlacement(ia,ib,ic);
     using namespace buck::web::art;
     if (!buckWebOutpostOverlayEnabled() || outpostOverlayCount>=26 ||
         !gDP.otherMode.depthCompare || !gDP.otherMode.depthUpdate) return;
