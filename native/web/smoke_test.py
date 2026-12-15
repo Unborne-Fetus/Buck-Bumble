@@ -281,6 +281,8 @@ try:
                     print('Start returned to the original title; choosing Start 1P Game with A.',flush=True)
                     key(page,'j',220)
                     title_reselected = True
+                    # Starting a fresh original game needs its own load budget.
+                    until = max(until, time.monotonic() + 60)
                 page.wait_for_timeout(700)
             else: raise AssertionError(f'Mission briefing not recognized: {words}')
             snapshot(page, 'shock-strike-briefing')
