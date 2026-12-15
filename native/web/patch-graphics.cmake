@@ -8,3 +8,21 @@ if(NOT content MATCHES "BUCK_WEB_BOOLEAN_LITERALS")
   string(REPLACE "#define true 1" "#ifndef __cplusplus\n#define true 1 /* BUCK_WEB_BOOLEAN_LITERALS */\n#endif" original "${original}")
   file(WRITE "${path}" "${original}")
 endif()
+
+# This optional browser-only adapter is locked to the GLideN64 revision above.
+set(remaster "${CMAKE_CURRENT_LIST_DIR}/remaster")
+find_package(Git REQUIRED)
+set(outpost_patch "${remaster}/outpost-gliden64.patch")
+execute_process(COMMAND "${GIT_EXECUTABLE}" apply --check "${outpost_patch}"
+  WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" RESULT_VARIABLE forward ERROR_QUIET)
+if(forward EQUAL 0)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${outpost_patch}"
+    WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+else()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${outpost_patch}"
+    WORKING_DIRECTORY "${BUCK_WEB_GRAPHICS_SOURCE_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+configure_file("${remaster}/outpost_draw.inc" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_web_outpost_draw.inc" COPYONLY)
+configure_file("${remaster}/outpost_identity.hpp" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/outpost_identity.hpp" COPYONLY)
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../toolchain/approved-art/buck_approved_outpost_height.inc"
+  "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_approved_outpost_height.inc" COPYONLY)

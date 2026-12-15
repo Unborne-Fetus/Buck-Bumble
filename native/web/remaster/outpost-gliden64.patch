@@ -1,0 +1,73 @@
+--- a/src/gSP.cpp
++++ b/src/gSP.cpp
+@@ -23,6 +23,7 @@
+ using namespace graphics;
+ 
+ #define INDEXMAP_SIZE 80U
++#include "buck_web_outpost_draw.inc"
+ 
+ #ifdef __VEC4_OPT
+ #define VEC_OPT 4U
+@@ -85,6 +86,7 @@
+ 			return;
+ 		}
+ 		drawer.addTriangle(v0, v1, v2);
++		buckWebDrawOutpostFace(drawer,v0,v1,v2);
+ 		DebugMsg(DEBUG_NORMAL, "Triangle #%i added (%i, %i, %i)\n", gSP.tri_num++, v0, v1, v2);
+ 	}
+ }
+@@ -1329,6 +1331,9 @@
+ 	u32 i = gSPLoadVertexData<VEC_OPT>(vertex, spVtx, v0, v0, n);
+ 	if (i < n + v0)
+ 		gSPLoadVertexData<1>(vertex + (i - v0), spVtx, v0, i, n);
++    if (buckWebOutpostOverlayEnabled())
++        for (u32 index=0;index<n;++index)
++            buckWebRememberOutpostVertex(v0+index,vertex[index]);
+ }
+ 
+ template <u32 VNUM>
+--- a/src/Textures.cpp
++++ b/src/Textures.cpp
+@@ -1603,8 +1603,29 @@
+ 		gfxContext.setTextureUnpackAlignment(m_curUnpackAlignment);
+ }
+ 
++extern bool buckWebOutpostTextureScope;
++extern const unsigned char* buckWebOutpostPixels();
++
+ void TextureCache::_loadAccurate(u32 _tile, CachedTexture *_pTexture)
+ {
++    if (_tile == 0 && buckWebOutpostTextureScope && _pTexture->width == 32 && _pTexture->height == 32) {
++        if (const auto* pixels = buckWebOutpostPixels()) {
++            GHQTexInfo info{};
++            info.width=512;info.height=512;
++            info.format=gfxContext.convertInternalTextureFormat(u32(internalcolorFormat::RGBA8));
++            Context::InitTextureParams params;
++            params.handle=_pTexture->name;
++            params.mipMapLevel=0;params.mipMapLevels=1;params.msaaLevel=0;
++            params.width=info.width;params.height=info.height;
++            params.internalFormat=InternalColorFormatParam(info.format);
++            params.format=colorFormat::RGBA;params.dataType=datatype::UNSIGNED_BYTE;
++            params.data=pixels;params.textureUnitIndex=textureIndices::Tex[_tile];
++            gfxContext.init2DTexture(params);
++            _pTexture->max_level=0;
++            _updateCachedTexture(info,_pTexture,32,32);
++            return;
++        }
++    }
+ 	u64 ricecrc = 0;
+ 	u64 strongcrc = 0;
+ 	if (_loadHiresTexture(_tile, _pTexture, ricecrc, strongcrc))
+@@ -2109,7 +2130,11 @@
+ 	params.width = sizes.width;
+ 	params.height = sizes.height;
+ 
+-	const u64 crc = _calculateCRC(_t, params, sizes.bytes);
++    const bool scopedOutpost = _t==0 && buckWebOutpostTextureScope && sizes.width==32 &&
++        sizes.height==32 && buckWebOutpostPixels()!=nullptr;
++    // Do not cache approved paving as the original shared tile.
++    const u64 crc = _calculateCRC(_t, params, sizes.bytes) ^
++        (scopedOutpost ? 0x4255434b4f555401ull : 0ull);
+ 
+ 	if (current[_t] != nullptr && current[_t]->crc == crc) {
+ 		activateTexture(_t, current[_t]);

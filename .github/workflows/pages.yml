@@ -47,11 +47,15 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Validate browser boot and controls
         run: python native/web/smoke_test.py --directory dist/web --artifacts test-results/web
+      - name: Validate approved Outpost paving in gameplay
+        run: python native/web/smoke_test.py --directory dist/web --artifacts test-results/web-outpost --outpost
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Buck-Bumble-Web-Checks
-          path: test-results/web/
+          path: |
+            test-results/web/
+            test-results/web-outpost/
       - uses: actions/upload-artifact@v4
         with:
           name: Buck-Bumble-Browser-Player
