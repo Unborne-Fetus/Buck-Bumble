@@ -83,7 +83,10 @@ def outpost_screen(page):
         mask.putdata([255 if min(p)>143 and max(p)-min(p)<42 else 0 for p in crop.get_flattened_data()])
         actual=sum((v>70)<<i for i,v in enumerate(mask.resize((32,8)).get_flattened_data()))
         return (actual^reference).bit_count()
-    if distance((78,139,552,293),0x1008000000000040004244000000002000000100000000002cc610)<=5:
+    values=list(frame.convert('L').resize((16,16)).get_flattened_data())
+    mean=sum(values)/len(values)
+    layout=sum((v>mean)<<i for i,v in enumerate(values))
+    if (layout^0x3803fb83ffe7ffe73f07bf07ff0ffeefffc7fd476e064704018400c62c80000).bit_count()<=26:
         return 'notice'
     if distance((76,94,330,122),0x37a004a05f402ba83fc12b0616411bbe82410a1c002184a000000000)<=24:
         return 'briefing'
@@ -196,8 +199,14 @@ try:
             snapshot(page,'outpost-selected')
             key(page,'j')
         if args.outpost:
-            for _ in range(35):
+            for attempt in range(23):
                 screen=outpost_screen(page)
+                if screen is None and attempt in (3,9,15):
+                    text=ocr(page)
+                    if re.search(r'RUMBLE',text) and re.search(r'BE\s+USED|REMOVE',text):
+                        screen='notice'
+                    elif re.search(r'MISSION[^A-Z]{0,12}7',text) and re.search(r'OUTP[O0]ST',text):
+                        screen='briefing'
                 if screen=='briefing': break
                 if screen=='notice':
                     snapshot(page,'controller-pak-notice')
@@ -210,9 +219,9 @@ try:
             # Only a real briefing accepts A to enter gameplay. The preceding
             # accessory prompt consumes the same input but does not start play.
             for _ in range(5):
-                if outpost_screen(page)!='briefing': break
                 key(page,'j',220)
                 page.wait_for_timeout(3000)
+                if outpost_screen(page)!='briefing': break
             else: raise AssertionError('Outpost briefing did not dismiss with A')
         else:
             accessory_notice = False
