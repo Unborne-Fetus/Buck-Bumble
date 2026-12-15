@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "DisplayWindow.h"
 #include "mupenplus/GLideN64_mupenplus.h"
+#include <emscripten.h>
 #include <emscripten/html5.h>
 #include <emscripten/html5_webgl.h>
 #include <cstring>
@@ -17,7 +18,31 @@
 #include "gDP.h"
 #include "FrameBuffer.h"
 
+// Choose once, before the graphics context exists. Reloading a mode retains
+// the existing Controller Pak and never resizes active game buffers.
+EM_JS(int, buck_web_display_mode, (), {
+    const value = new URLSearchParams(location.search).get('graphics');
+    if (value === 'classic') return 0;
+    if (value === 'high') return 2;
+    if (value === 'wide') return 3;
+    return 1;
+});
+
+EM_JS(void, buck_web_publish_display_mode, (int id, int width, int height), {
+    const canvas = document.getElementById('canvas');
+    canvas.dataset.graphicsMode = ['classic', 'remaster', 'high', 'wide'][id];
+    canvas.style.aspectRatio = width + ' / ' + height;
+});
+
 namespace {
+struct DisplayMode { int width, height; unsigned renderScale; bool wide; };
+constexpr DisplayMode displays[] = {
+    {640, 480, 1, false}, // Original rendering: safe fallback.
+    {640, 480, 2, false}, // Full 2x scene and original UI art.
+    {960, 720, 3, false},
+    {960, 540, 3, true},  // GLide adjusts projection/scissor, not a CSS stretch.
+};
+int display_mode = 1;
 unsigned ram_bytes=0x800000;
 unsigned registers[9]{};
 unsigned char gpu_dmem[4096]{},gpu_imem[4096]{},header[64]{};
@@ -27,6 +52,10 @@ m64p_function gl_proc(const char* name) { return reinterpret_cast<m64p_function>
 class WebDisplay final : public DisplayWindow {
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context=0;
     bool _start() override {
+        const auto mode = displays[display_mode];
+        if (emscripten_set_canvas_element_size("#canvas", mode.width, mode.height) != EMSCRIPTEN_RESULT_SUCCESS) {
+            std::fprintf(stderr,"Could not set browser drawing size\n"); return false;
+        }
         EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);
         attrs.majorVersion=2;attrs.minorVersion=0;attrs.alpha=false;attrs.depth=true;attrs.stencil=false;
         attrs.antialias=false;attrs.preserveDrawingBuffer=true;
@@ -34,7 +63,8 @@ class WebDisplay final : public DisplayWindow {
         if(context<=0) { std::fprintf(stderr,"WebGL2 is unavailable\n");return false; }
         emscripten_webgl_make_context_current(context);
         initGLFunctions();
-        m_screenWidth=640;m_screenHeight=480;m_maxMsaa=0;m_maxAnisotropy=1;
+        m_screenWidth=mode.width;m_screenHeight=mode.height;m_maxMsaa=0;m_maxAnisotropy=1;
+        buck_web_publish_display_mode(display_mode,mode.width,mode.height);
         _setBufferSize();return true;
     }
     void _stop() override { if(context)emscripten_webgl_destroy_context(context);context=0; }
@@ -48,8 +78,8 @@ class WebDisplay final : public DisplayWindow {
     void _saveBufferContent(graphics::ObjectHandle,CachedTexture*) override {}
     void _changeWindow() override {}
     bool _resizeWindow() override { return false; }
-    void _readScreen(void** out,long* w,long* h) override { *out=nullptr;*w=640;*h=480; }
-    void _readScreen2(void*,int* w,int* h,int) override { *w=640;*h=480; }
+    void _readScreen(void** out,long* w,long* h) override { *out=nullptr;*w=displays[display_mode].width;*h=displays[display_mode].height; }
+    void _readScreen2(void*,int* w,int* h,int) override { *w=displays[display_mode].width;*h=displays[display_mode].height; }
     graphics::ObjectHandle _getDefaultFramebuffer() override { return graphics::ObjectHandle(0); }
 };
 }
@@ -67,10 +97,10 @@ void Config_LoadConfig() {
     config.resetToDefaults();
     config.generalEmulation.enableCustomSettings=0;
     config.generalEmulation.enableShadersStorage=0;
-    config.frameBufferEmulation.nativeResFactor=1;
+    config.frameBufferEmulation.nativeResFactor=displays[display_mode].renderScale;
     config.frameBufferEmulation.copyToRDRAM=Config::ctDisable;
     config.frameBufferEmulation.copyDepthToRDRAM=Config::cdDisable;
-    config.frameBufferEmulation.aspect=Config::a43;
+    config.frameBufferEmulation.aspect=displays[display_mode].wide ? Config::aAdjust43 : Config::a43;
     config.frameBufferEmulation.bufferSwapMode=Config::bsOnVerticalInterrupt;
     config.frameBufferEmulation.fbInfoDisabled=1;
     config.textureFilter.txFilterMode=0;config.textureFilter.txEnhancementMode=0;config.textureFilter.txHiresEnable=0;
@@ -124,6 +154,8 @@ ptr_VidExt_GL_GetDefaultFramebuffer CoreVideo_GL_GetDefaultFramebuffer=nullptr;
 
 namespace buck::web {
 void graphics_init() {
+    const int requested = buck_web_display_mode();
+    display_mode = requested >= 0 && requested <= 3 ? requested : 1;
     const char* title="BUCK BUMBLE";
     for(unsigned i=0;i<20;++i)header[(0x20+i)^3]=i<std::strlen(title)?title[i]:' ';
     header[0x3e^3]='E';

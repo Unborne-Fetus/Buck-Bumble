@@ -109,6 +109,8 @@ try:
         page.click('#play')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_audio_tasks() >= 4', timeout=30000)
+        assert page.locator('#canvas').get_attribute('data-graphics-mode') == 'remaster'
+        assert page.evaluate('[Module.canvas.width,Module.canvas.height]') == [640,480]
         assert page.evaluate('crossOriginIsolated') is False, 'Test must cover ordinary static hosting without isolation headers'
         snapshot(page, 'boot')
         title = re.compile(r'ST[AE]RT\s*([14AIL2Z](\s*P|\s+PLAYER))\s*G[AE]ME|LOAD\s+GAME')
@@ -175,8 +177,25 @@ try:
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         restored = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert saved == restored, 'Saved Controller Pak changed across browser reload'
+        # Every explicit quality mode must create the intended real drawing
+        # buffer and continue producing game display lists on an ordinary origin.
+        graphics_modes = {'remaster': [640, 480]}
+        for profile, size in (('classic', [640,480]), ('high', [960,720]), ('wide', [960,540])):
+            alt = browser.new_page(viewport={'width':1280,'height':900})
+            alt.on('pageerror', lambda error: errors.append(str(error)))
+            try:
+                alt.goto(url + '?graphics=' + profile, wait_until='networkidle')
+                alt.click('#play')
+                alt.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
+                assert alt.locator('#canvas').get_attribute('data-graphics-mode') == profile
+                assert alt.evaluate('[Module.canvas.width,Module.canvas.height]') == size
+                alt.wait_for_timeout(500)
+                snapshot(alt, 'graphics-' + profile)
+                graphics_modes[profile] = size
+            finally:
+                alt.close()
         assert not errors, f'Browser runtime errors: {errors}'
-        report = dict(url=url, milestones=milestones, audio=audio, save_bytes=len(saved), reload_persistence=True, cpu_emulator=False, browser_errors=errors)
+        report = dict(url=url, milestones=milestones, audio=audio, save_bytes=len(saved), reload_persistence=True, cpu_emulator=False, graphics_modes=graphics_modes, browser_errors=errors)
         (args.artifacts/'report.json').write_text(json.dumps(report, indent=2)+'\n')
         print(json.dumps(report), flush=True)
         browser.close()
