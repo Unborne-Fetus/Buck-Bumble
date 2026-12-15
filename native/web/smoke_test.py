@@ -22,6 +22,7 @@ parser.add_argument('--url')
 parser.add_argument('--artifacts', type=Path, default=Path('test-results/web'))
 parser.add_argument('--chromium')
 parser.add_argument('--outpost', action='store_true')
+parser.add_argument('--placement-probe', action='store_true')
 args = parser.parse_args()
 args.artifacts.mkdir(parents=True, exist_ok=True)
 server = None
@@ -148,7 +149,7 @@ try:
         page.add_init_script('''window.audioProbe={frames:0,peak:0};const realStart=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){if(this.buffer){const data=this.buffer.getChannelData(0);audioProbe.frames+=data.length;for(let i=0;i<data.length;i+=16)audioProbe.peak=Math.max(audioProbe.peak,Math.abs(data[i]));}return realStart.apply(this,args);};''')
         page.add_init_script('''window.testPad=null;
             Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.testPad]});''')
-        page.goto(url, wait_until='networkidle')
+        page.goto(url + ('?art=off&placementProbe=1' if args.placement_probe else ''), wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
         assert page.locator('#display-profile').input_value() == 'remaster'
         if re.fullmatch(r'[0-9a-f]{40}', os.environ.get('GITHUB_SHA','')):
