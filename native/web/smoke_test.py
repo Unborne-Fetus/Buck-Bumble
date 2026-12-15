@@ -20,6 +20,7 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 parser.add_argument('--directory', type=Path)
 parser.add_argument('--url')
+parser.add_argument('--live-ultrawide', action='store_true')
 parser.add_argument('--artifacts', type=Path, default=Path('test-results/web'))
 parser.add_argument('--chromium')
 parser.add_argument('--outpost', action='store_true')
@@ -144,13 +145,13 @@ try:
         launch = dict(headless=True, args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'])
         if args.chromium: launch['executable_path'] = args.chromium
         browser = playwright.chromium.launch(**launch)
-        page = browser.new_page(viewport={'width': 1280, 'height': 1080})
+        page = browser.new_page(viewport={'width': 2520 if args.live_ultrawide else 1280, 'height': 1080})
         page.on('console', lambda message: logs.append(f'{message.type}: {message.text}'))
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script('''window.audioProbe={frames:0,peak:0};const realStart=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...args){if(this.buffer){const data=this.buffer.getChannelData(0);audioProbe.frames+=data.length;for(let i=0;i<data.length;i+=16)audioProbe.peak=Math.max(audioProbe.peak,Math.abs(data[i]));}return realStart.apply(this,args);};''')
         page.add_init_script('''window.testPad=null;
             Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.testPad]});''')
-        page.goto(url, wait_until='networkidle')
+        page.goto(url + ('?graphics=ultrawide' if args.live_ultrawide else ''), wait_until='networkidle')
         assert page.locator('input[type=file]').count() == 0, 'Player unexpectedly requests a cartridge'
         assert page.locator('header,footer,button,select,a,#cover,#toolbar').count() == 0, 'Unexpected web chrome'
         assert page.locator('#status').is_hidden()
@@ -161,8 +162,8 @@ try:
         page.wait_for_function('!Module.buckAudio || Module.buckAudio.state === "running"')
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_audio_tasks() >= 4', timeout=30000)
-        assert page.locator('#canvas').get_attribute('data-graphics-mode') == 'remaster'
-        assert page.evaluate('[Module.canvas.width,Module.canvas.height]') == [640,480]
+        assert page.locator('#canvas').get_attribute('data-graphics-mode') == ('ultrawide' if args.live_ultrawide else 'remaster')
+        assert page.evaluate('[Module.canvas.width,Module.canvas.height]') == ([2520,1080] if args.live_ultrawide else [640,480])
         assert page.evaluate('crossOriginIsolated') is False, 'Test must cover ordinary static hosting without isolation headers'
         snapshot(page, 'boot')
         title = re.compile(r'ST[AE]RT\s*([14AIL2Z](\s*P|\s+PLAYER))\s*G[AE]ME|LOAD\s+GAME')
@@ -364,8 +365,8 @@ try:
         assert saved == restored, 'Saved Controller Pak changed across browser reload'
         # Every explicit quality mode must create the intended real drawing
         # buffer and continue producing game display lists on an ordinary origin.
-        graphics_modes = {'remaster': [640, 480]}
-        for profile, size in (('classic', [640,480]), ('high', [960,720]), ('wide', [960,540]), ('1080p', [1920,1080]), ('ultrawide', [2520,1080])):
+        graphics_modes = {'ultrawide':[2520,1080]} if args.live_ultrawide else {'remaster': [640, 480]}
+        for profile, size in (() if args.live_ultrawide else (('classic', [640,480]), ('high', [960,720]), ('wide', [960,540]), ('1080p', [1920,1080]), ('ultrawide', [2520,1080]))):
             alt = browser.new_page(viewport={'width':1280,'height':900})
             alt.on('pageerror', lambda error: errors.append(str(error)))
             try:
