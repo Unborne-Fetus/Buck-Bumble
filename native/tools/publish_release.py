@@ -69,9 +69,20 @@ def main():
     if artifact.get('digest') != digest:
         raise ValueError('The downloaded build archive failed its integrity check')
     is_outpost = tag == 'native-standalone-0.3.0-alpha5'
-    validate_package(output, metadata['sha256'], outpost_required=is_outpost)
+    daylight = tag == 'native-standalone-0.3.0-alpha7'
+    validate_package(output, metadata['sha256'], outpost_required=is_outpost or daylight)
+    if daylight:
+        with zipfile.ZipFile(output) as bundle:
+            if b'0.3.0-alpha7' not in bundle.read('buck_bumble.exe'):
+                raise ValueError('The Windows player does not contain the Alpha 7 version string')
     notes = output.with_suffix('.md')
     notes.write_text(
+        ('**Alpha 7 graphics preview** for Windows x64. This build adds surface lighting, '
+         'foliage highlights, fine texture relief and a daylight gradient. Enhanced mode '
+         'uses bilinear filtering and requests 2× MSAA on supported GPUs.\n\n'
+         'For lower GPU usage, set `BUCK_LOW_RES=1` before launch. For the original '
+         '4:3 presentation and artwork, set `BUCK_CLASSIC_DISPLAY=1` and '
+         '`BUCK_CLASSIC_ART=1`.\n\n' if daylight else '') +
         ('Approved Outpost paving: original lighting, the new texture and subtler raised stones. Collision is unchanged. Windows prerelease only.\n\n' if is_outpost else '') +
         'Extract the entire ZIP and double-click **buck_bumble.exe**. No ROM file, '
         'ROM selection or terminal command is required. Keep the **assets** folder '
@@ -97,7 +108,7 @@ def main():
         gh('release', 'edit', tag, '--repo', repo, '--notes-file', str(notes))
     else:
         gh('release', 'create', tag, '--repo', repo, '--target', source_sha,
-           '--title', 'Native standalone Windows alpha', '--notes-file', str(notes), '--draft', '--prerelease')
+           '--title', ('Windows Alpha 7 — Surface lighting and daylight' if daylight else 'Native standalone Windows alpha'), '--notes-file', str(notes), '--draft', '--prerelease')
     gh('release', 'upload', tag, str(output), '--repo', repo, '--clobber')
     gh('release', 'edit', tag, '--repo', repo, '--draft=false', '--prerelease')
     print(f'Published https://github.com/{repo}/releases/tag/{tag}')
