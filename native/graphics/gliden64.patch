@@ -1,0 +1,107 @@
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
+index edca177..26afb89 100644
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
+@@ -10,2 +10,3 @@
+ #include "GraphicsDrawer.h"
++#include "buck_surface.hpp"
+ 
+@@ -271,4 +272,6 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
+ 
++	// Keep fragments live for quad derivatives until after surface shading.
++	std::stringstream alphaTests;
+ 	if (CombinerProgramBuilder::s_cycleType < G_CYC_FILL)
+-		_writeAlphaTest(ssShader);
++		_writeAlphaTest(alphaTests);
+ 
+@@ -293,3 +296,3 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
+ 
+-		ssShader << "  if (uCvgXAlpha != 0 && alpha2 < 0.125) discard;" << std::endl;
++		alphaTests << "  if (uCvgXAlpha != 0 && alpha2 < 0.125) discard;" << std::endl;
+ 
+@@ -307,3 +310,3 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
+ 		if (CombinerProgramBuilder::s_cycleType < G_CYC_FILL)
+-			ssShader << "  if (uCvgXAlpha != 0 && alpha1 < 0.125) discard;" << std::endl;
++			alphaTests << "  if (uCvgXAlpha != 0 && alpha1 < 0.125) discard;" << std::endl;
+ 		ssShader << "  lowp vec4 cmbRes = vec4(color1, alpha1);" << std::endl;
+@@ -317,2 +320,9 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
+ 
++	if (CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE) {
++		if (inputs.usesTexture() && !_key.isRectKey() && config.frameBufferEmulation.nativeResFactor > 1) {
++			ssShader << "if (uBuckSurface != 0) clampedColor.rgb = buckSurface(clampedColor.rgb, "
++				"vLodTexCoord, gl_FragCoord.w, 240.0 * uScreenScale.y, -1.0);\n";
++		}
++	}
++	ssShader << alphaTests.str();
+ 	if (CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE) {
+@@ -409,2 +419,10 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
+ 
++	if (bUseTextures && !bIsRect && CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE &&
++		config.frameBufferEmulation.nativeResFactor > 1)
++		ssShader << buckSurfaceGLSL;
++
++	const bool skyFill = bIsRect && s_cycleType == G_CYC_FILL && config.frameBufferEmulation.nativeResFactor > 1;
++	if (skyFill)
++		ssShader << "uniform lowp int uBuckDaySky;\n";
++
+ 	/* Write body */
+@@ -459,2 +477,11 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
+ 	ssShader << strCombiner << std::endl;
++	if (skyFill) {
++		ssShader << R"SKY(
++            if (uBuckDaySky != 0) {
++                highp float t = min(vBaryCoords.x * 1.6, 1.0);
++                t *= 2.0 - t;
++                fragColor.rgb += vec3(0.34, 0.20, 0.05) * t - vec3(0.23, 0.17, 0.0);
++            }
++)SKY";
++	}
+ 
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
+index 05f5892..02333ff 100644
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
+@@ -12,2 +12,5 @@
+ 
++extern bool buckWebSurfaceEnabled();
++extern bool buckWebDaySky;
++
+ namespace {
+@@ -111,2 +114,4 @@ public:
+ 		LocateUniform(uScreenSpaceTriangle);
++		LocateUniform(uBuckSurface);
++		LocateUniform(uBuckDaySky);
+ 	}
+@@ -115,2 +120,7 @@ public:
+ 	{
++		const auto &mode = gDP.otherMode;
++		uBuckDaySky.set(buckWebDaySky, _force);
++		uBuckSurface.set(buckWebSurfaceEnabled() && mode.depthCompare && mode.depthUpdate &&
++			mode.texturePersp && !mode.depthSource && mode.depthMode <= 1 &&
++			dwnd().getDrawer().getDrawingState() == DrawingState::Triangle, _force);
+ 		uScreenSpaceTriangle.set(
+@@ -121,2 +131,4 @@ private:
+ 	iUniform uScreenSpaceTriangle;
++	iUniform uBuckSurface;
++	iUniform uBuckDaySky;
+ };
+diff --git a/src/gDP.cpp b/src/gDP.cpp
+index a2805c4..7e4ce43 100644
+--- a/src/gDP.cpp
++++ b/src/gDP.cpp
+@@ -899,2 +899,5 @@ void gDPMemset(u32 value, u32 addr, u32 length)
+ 
++extern bool buckWebSurfaceEnabled();
++bool buckWebDaySky = false;
++
+ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
+@@ -946,3 +949,9 @@ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
+ 		}
++		// Match only the single-player background emitted at 0x80054A54.
++		buckWebDaySky = buckWebSurfaceEnabled() && gDP.otherMode.cycleType == G_CYC_FILL &&
++			ulx == 10 && uly == 16 && lrx == 310 && lry == 226 &&
++			gDP.colorImage.address != gDP.depthImageAddress && gDP.colorImage.size == G_IM_SIZ_16b &&
++			gDP.fillColor.color == 0x55F155F1u;
+ 		drawer.drawRect(ulx, uly, lrx, lry);
++		buckWebDaySky = false;
+ 	}

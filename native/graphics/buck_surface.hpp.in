@@ -1,0 +1,7 @@
+#pragma once
+
+inline constexpr char buckSurfaceGLSL[] = R"BUCK(
+precision highp float;
+uniform lowp int uBuckSurface;
+@BUCK_SURFACE_SOURCE@
+)BUCK";

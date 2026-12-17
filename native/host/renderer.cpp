@@ -36,7 +36,10 @@ class BuckRenderer final : public RendererContext {
         const bool classic = flag("BUCK_CLASSIC_DISPLAY");
         user.aspectRatio = classic ? U::AspectRatio::Original : U::AspectRatio::Expand;
         user.extAspectRatio = U::AspectRatio::Original;
-        user.antialiasing = U::Antialiasing::None;
+        const bool enhanced = !classic && !flag("BUCK_LOW_RES") && !flag("BUCK_CLASSIC_ART");
+        // RT64 checks format support and falls back on unsupported GPUs.
+        user.antialiasing = enhanced ? U::Antialiasing::MSAA2X : U::Antialiasing::None;
+        user.threePointFiltering = !enhanced;
         user.internalColorFormat = U::InternalColorFormat::Standard;
         // Ask RT64 to interpolate eligible frames; keep the original game and VI timing.
         user.refreshRate = U::RefreshRate::Manual;

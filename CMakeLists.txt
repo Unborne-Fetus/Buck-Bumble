@@ -171,9 +171,13 @@ if(BUCK_BUILD_PLAYER)
     set(BUCK_RT64_SOURCE_DIR "${buck_rt64_SOURCE_DIR}")
     set(BUCK_RT64_BUILD_DIR "${buck_rt64_BINARY_DIR}")
   else()
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DRT64_DIR=${BUCK_RT64_SOURCE_DIR}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/native/toolchain/apply-approved-art.cmake"
+      COMMAND_ERROR_IS_FATAL ANY)
     set(BUCK_RT64_BUILD_DIR "${CMAKE_BINARY_DIR}/rt64")
     add_subdirectory("${BUCK_RT64_SOURCE_DIR}" "${BUCK_RT64_BUILD_DIR}")
   endif()
+  include(native/graphics/rt64.cmake)
   add_executable(buck_bumble native/host/main.cpp native/host/player.cpp native/host/renderer.cpp
     native/host/cartridge.cpp native/host/pak.cpp native/host/save_validation.cpp native/host/untranslated.cpp native/rsp/audio.cpp native/rsp/dispatcher.cpp)
   add_custom_command(TARGET buck_bumble POST_BUILD

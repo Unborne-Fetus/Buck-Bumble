@@ -64,6 +64,12 @@ const unsigned char* buckWebOutpostPixels() {
     }();
     return pixels.empty() ? nullptr : pixels.data();
 }
+static bool surfaceEnabled = true;
+bool buckWebSurfaceEnabled() { return surfaceEnabled; }
+extern "C" EMSCRIPTEN_KEEPALIVE void buck_web_surface_toggle(int enabled) {
+    surfaceEnabled = enabled != 0;
+}
+
 static bool buckOutpostVisible = true;
 bool buckWebOutpostOverlayEnabled() { return buckOutpostVisible && buckWebOutpostPixels()!=nullptr; }
 extern "C" EMSCRIPTEN_KEEPALIVE void buck_web_outpost_toggle(int enabled) {
@@ -194,6 +200,9 @@ namespace buck::web {
 void graphics_init() {
     const int requested = buck_web_display_mode();
     display_mode = requested >= 0 && requested < static_cast<int>(sizeof(displays)/sizeof(displays[0])) ? requested : 1;
+    surfaceEnabled = display_mode != 0 && EM_ASM_INT({
+        return new URLSearchParams(location.search).get('art') !== 'off' ? 1 : 0;
+    });
     const char* title="BUCK BUMBLE";
     for(unsigned i=0;i<20;++i)header[(0x20+i)^3]=i<std::strlen(title)?title[i]:' ';
     header[0x3e^3]='E';

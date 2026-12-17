@@ -26,3 +26,11 @@ configure_file("${remaster}/outpost_draw.inc" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/s
 configure_file("${remaster}/outpost_identity.hpp" "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/outpost_identity.hpp" COPYONLY)
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../toolchain/approved-art/buck_approved_outpost_height.inc"
   "${BUCK_WEB_GRAPHICS_SOURCE_DIR}/src/buck_approved_outpost_height.inc" COPYONLY)
+
+set(graphics "${CMAKE_CURRENT_LIST_DIR}/../graphics")
+include("${graphics}/apply.cmake")
+buck_patch_renderer("${BUCK_WEB_GRAPHICS_SOURCE_DIR}" "${graphics}/gliden64.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${graphics}/surface.glsl")
+file(READ "${graphics}/surface.glsl" BUCK_SURFACE_SOURCE)
+configure_file("${graphics}/buck_surface.hpp.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/web-generated/buck_surface.hpp" @ONLY)

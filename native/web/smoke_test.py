@@ -245,6 +245,14 @@ try:
             else: raise AssertionError(f'Mission briefing not recognized: {words}')
             snapshot(page, 'shock-strike-briefing')
             key(page, 'j');page.wait_for_timeout(6000)
+        # Wait out the black mission transition on software-rendered browsers.
+        for _ in range(40):
+            frame = Image.open(io.BytesIO(capture_canvas(page))).convert('L')
+            if len(set(frame.resize((64, 48)).get_flattened_data())) >= 24:
+                break
+            page.wait_for_timeout(300)
+        else:
+            raise AssertionError('No visible mission frame')
         snapshot(page, 'mission-running')
         if not args.outpost:
             page.locator('#canvas').focus()
@@ -275,6 +283,26 @@ try:
             page.wait_for_timeout(750)
         else: raise AssertionError(f'In-mission pause menu not recognized: {words}')
         snapshot(page, 'mission-pause-menu')
+        if not args.outpost:
+            # Compare two pairs of paused frames to reject animation and dithering.
+            def surface_frame(enabled):
+                page.evaluate('(on)=>Module._buck_web_surface_toggle(on)', int(enabled))
+                page.wait_for_timeout(1000)
+                return Image.open(io.BytesIO(capture_canvas(page))).convert('RGB')
+            frames = [surface_frame(on) for on in (True, False, False, True)]
+            frames[0].save(args.artifacts/'scene-lit.png')
+            frames[1].save(args.artifacts/'scene-original.png')
+            def stable_changes(box):
+                stable = changed = 0
+                for a,b,c,d in zip(*(frame.crop(box).get_flattened_data() for frame in frames)):
+                    if a == d and b == c:
+                        stable += 1
+                        changed += max(abs(x-y) for x,y in zip(a,b)) >= 3
+                return stable, changed
+            stable, changed = stable_changes((40, 240, 600, 440))
+            print(f'Surface shading: {stable=} {changed=}', flush=True)
+            assert stable > 20000 and changed > 1000, 'No visible world lighting change'
+            milestones.append('paired scene shading comparison')
         if args.outpost:
             assert any('approved Outpost relief drawn' in message for message in logs), 'Default web build did not draw the approved Outpost floor'
             def capture_art(on):
@@ -362,6 +390,7 @@ try:
         page.wait_for_function('window.Module?.buckReady && Module._buck_web_lists() >= 4', timeout=90000)
         restored = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert saved == restored, 'Saved Controller Pak changed across browser reload'
+        page.close()  # Release the gameplay WebGL context before testing other profiles.
         # Every explicit quality mode must create the intended real drawing
         # buffer and continue producing game display lists on an ordinary origin.
         graphics_modes = {'remaster': [640, 480]}

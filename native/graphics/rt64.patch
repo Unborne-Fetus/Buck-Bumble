@@ -1,0 +1,94 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 740ccbb..c9a7cd9 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -19,2 +19,4 @@
+ #include "rt64_render_worker.h"
++#include <cstdlib>
++#include <string_view>
+ 
+@@ -640,3 +642,28 @@ namespace RT64 {
+                 if (fbStorage->colorTarget != nullptr) {
+-                    worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
++                    if (clearRect.buckDaySky) {
++                        // Clear the original scissor in adjacent bands. No depth writes,
++                        // framebuffer reads, or overlay on top of distant geometry.
++                        RenderRect band = clearRect.rect;
++                        const int height = band.bottom - band.top;
++                        const int bands = 48;
++                        for (int i = 0; i < bands; ++i) {
++                            band.bottom = clearRect.rect.top + height * (i + 1) / bands;
++                            float t = std::min((float(i) + 0.5f) / 30.0f, 1.0f);
++                            t = t * (2.0f - t);
++                            auto color = clearRect.color;
++                            color.r += 0.34f * t - 0.23f;
++                            color.g += 0.20f * t - 0.17f;
++                            color.b += 0.05f * t;
++                            worker->commandList->clearColor(0, color, &band, 1);
++                            band.top = band.bottom;
++                            if (t == 1.0f) {
++                                band.bottom = clearRect.rect.bottom;
++                                worker->commandList->clearColor(0, color, &band, 1);
++                                break;
++                            }
++                        }
++                    }
++                    else {
++                        worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
++                    }
+                 }
+@@ -1362,2 +1389,10 @@ namespace RT64 {
+         fbParams.horizontalMisalignment = p.horizontalMisalignment;
++        static const bool enhanced = [] {
++            auto flag = [](const char *key) {
++                const char *v = std::getenv(key);
++                return v && std::string_view(v) == "1";
++            };
++            return !flag("BUCK_CLASSIC_DISPLAY") && !flag("BUCK_CLASSIC_ART") && !flag("BUCK_LOW_RES");
++        }();
++        fbParams.buckLighting = enhanced && buckApprovedCompareEnabled.load(std::memory_order_relaxed) ? 1u : 0u;
+         framebufferCount++;
+@@ -1545,2 +1580,8 @@ namespace RT64 {
+                     auto &clearRect = instanceDrawCall.clearRect;
++                    // Single-player daytime background, emitted at 0x80054A54.
++                    clearRect.buckDaySky = fbParams.buckLighting && !call.debuggerDesc.highlightColor &&
++                        fbPair.colorImage.siz == G_IM_SIZ_16b && p.fbStorage->colorTarget &&
++                        call.callDesc.fillColor == 0x55F155F1u &&
++                        call.callDesc.rect.ulx == 40 && call.callDesc.rect.uly == 64 &&
++                        call.callDesc.rect.lrx >= 1236 && call.callDesc.rect.lry >= 900;
+                     if (call.debuggerDesc.highlightColor > 0) {
+diff --git a/src/render/rt64_framebuffer_renderer_call.h b/src/render/rt64_framebuffer_renderer_call.h
+index 1688220..79f2361 100644
+--- a/src/render/rt64_framebuffer_renderer_call.h
++++ b/src/render/rt64_framebuffer_renderer_call.h
+@@ -46,2 +46,3 @@ namespace RT64 {
+                 RenderRect rect;
++                bool buckDaySky;
+ 
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+index f5beee9..e7223d4 100644
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -13,2 +13,3 @@
+ #include "TextureSampler.hlsli"
++#include "surface.hlsli"
+ 
+@@ -194,2 +195,10 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+     
++    if (FbParams.buckLighting && !renderFlagRect(rp.flags) && !zSourcePrim &&
++        otherMode.zCmp() && otherMode.zUpd() && (otherMode.H & G_TP_PERSP) &&
++        otherMode.zMode() <= ZMODE_INTER && otherMode.cycleType() <= G_CYC_2CYCLE &&
++        (renderFlagUsesTexture0(rp.flags) || renderFlagUsesTexture1(rp.flags))) {
++        combinerColor.rgb = buckSurface(combinerColor.rgb, vertexUV, vertexPosition.w,
++            FbParams.resolution.y * FbParams.resolutionScale.y, 1.0f);
++    }
++
+     // Alpha compare.
+diff --git a/src/shared/rt64_framebuffer_params.h b/src/shared/rt64_framebuffer_params.h
+index f5ef627..358b749 100644
+--- a/src/shared/rt64_framebuffer_params.h
++++ b/src/shared/rt64_framebuffer_params.h
+@@ -15,2 +15,3 @@ namespace interop {
+         float horizontalMisalignment;
++        uint buckLighting;
+     };
