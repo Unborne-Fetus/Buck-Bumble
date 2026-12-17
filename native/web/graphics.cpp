@@ -65,6 +65,9 @@ const unsigned char* buckWebOutpostPixels() {
     return pixels.empty() ? nullptr : pixels.data();
 }
 static bool surfaceEnabled = true;
+bool buckWorldDrawn = false;
+static unsigned surfaceTicks = 0;
+float buckWebSeconds() { return float(surfaceTicks) / 60.0f; }
 bool buckWebSurfaceEnabled() { return surfaceEnabled; }
 extern "C" EMSCRIPTEN_KEEPALIVE void buck_web_surface_toggle(int enabled) {
     surfaceEnabled = enabled != 0;
@@ -217,6 +220,8 @@ void graphics_init() {
     api().InitiateGFX(info);if(!api().RomOpen())std::exit(3);
 }
 void graphics_task(uint32_t task) {
+    buckWorldDrawn = false;
+    ++surfaceTicks;
     if (buckWebOutpostOverlayEnabled()) buckWebResetOutpostFrame();
     copy_task(gpu_dmem+0xfc0,task);
     api().ProcessDList();

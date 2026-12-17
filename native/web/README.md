@@ -35,8 +35,10 @@ buttons. Press a gamepad button after Play to activate it. The keyboard remains
 available. Browser gamepad rumble is not implemented.
 Press J to skip the story, select Start 1P Game, and continue past the original
 accessory notice. Enter opens the in-game pause menu.
-The browser uses a 2× internal scene scale by default. The [surface shader](../graphics/README.md) runs on textured 3D geometry.
-Use `?art=off` to skip lighting and the Outpost overlay. Add `?graphics=classic` to the URL for the original
+The browser uses a 2× internal scene scale by default. The
+[enhanced renderer](../graphics/README.md) adds daylight clouds, material
+detail, depth-based contact shading and a final display pass.
+Use `?art=off` to skip the effects and the Outpost overlay. Add `?graphics=classic` to the URL for the original
 1× graphics, `?graphics=high` for a 3× 4:3 render, or `?graphics=wide` to
 preview a 16:9 camera. Change modes by loading the new URL. All modes share
 the same browser save. The browser includes the Outpost paving. The desktop RT64

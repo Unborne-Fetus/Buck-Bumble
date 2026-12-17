@@ -94,6 +94,17 @@ def outpost_screen(page):
         return 'briefing'
     return None
 
+def shock_briefing(page):
+    # Match just the silver "Shock Strike" lettering over the moving scenery.
+    # The two backdrops can make OCR miss the white text against the clouds.
+    frame = Image.open(io.BytesIO(capture_canvas(page))).convert('RGB').resize((640, 480))
+    title = frame.crop((226, 93, 374, 124))
+    mask = Image.new('L', title.size)
+    mask.putdata([255 if min(p) > 186 and max(p)-min(p) < 35 else 0 for p in title.get_flattened_data()])
+    actual = sum((v > 70) << i for i,v in enumerate(mask.resize((32, 8)).get_flattened_data()))
+    reference = 0x40906376c37de336836dc33ec19b602221012002c000600000000
+    return (actual ^ reference).bit_count() <= 14
+
 def mission_pause(words):
     # The player's gold reticle can intersect the B/R in "Briefing" behind the
     # transparent menu. Require the distinctive mission-only label while allowing
@@ -237,7 +248,7 @@ try:
             accessory_notice = False
             for _ in range(30):
                 words = ocr(page)
-                if re.search(r'SHOCK[\s\W]*STRIKE', words): break
+                if re.search(r'SHOCK[\s\W]*STRIKE', words) or shock_briefing(page): break
                 if not accessory_notice and re.search(r'RUMBLE|BE\s+USED|REMOVE\s+THE', words):
                     snapshot(page, 'controller-pak-notice')
                     key(page, 'j');accessory_notice = True
@@ -304,14 +315,26 @@ try:
             assert stable > 20000 and changed > 1000, 'No visible world lighting change'
             # Use only stable pixels which were the uniform cyan background with
             # lighting off. A constant replacement tint must fail this check.
-            sky = [a[0] for a,b,c,d in zip(*(frame.get_flattened_data() for frame in frames))
-                   if a == d and b == c and 98 <= b[0] <= 106 and
-                   152 <= b[1] <= 160 and 155 <= b[2] <= 163 and a != b]
+            rows = [[] for _ in range(frames[0].height)]
+            for i, (a,b,c,d) in enumerate(zip(*(frame.get_flattened_data() for frame in frames))):
+                if (a == d and b == c and 98 <= b[0] <= 106 and
+                        152 <= b[1] <= 160 and 155 <= b[2] <= 163 and a != b):
+                    rows[i // frames[0].width].append(a[0])
+            def red_span(values):
+                values.sort()
+                return values[9*len(values)//10] - values[len(values)//10]
+            sky = [value for row in rows for value in row]
             if len(sky) > 5000:
-                sky.sort()
-                span = sky[9*len(sky)//10] - sky[len(sky)//10]
-                print(f'Daylight gradient: pixels={len(sky)} red span={span}', flush=True)
-                assert span >= 10, 'Daylight gradient collapsed to a flat tint'
+                span = red_span(sky)
+                print(f'Daylight: pixels={len(sky)} red span={span}', flush=True)
+                assert span >= 10, 'Daylight collapsed to a flat tint'
+            # A vertical gradient alone must fail when the upper sky is visible.
+            # Ignore narrow gaps in the scenery and transient explosions.
+            spans = [red_span(row) for row in rows[40:200] if len(row) > 120]
+            if len(spans) >= 20:
+                detailed = sum(span >= 12 for span in spans)
+                print(f'Cloud detail: {detailed}/{len(spans)} sky rows', flush=True)
+                assert detailed >= 8, 'Daylight lost horizontal variation'
             milestones.append('paired scene shading comparison')
         if args.outpost:
             assert any('approved Outpost relief drawn' in message for message in logs), 'Default web build did not draw the approved Outpost floor'

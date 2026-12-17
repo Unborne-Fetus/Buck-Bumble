@@ -1,5 +1,5 @@
 diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
-index edca177..afb31df 100644
+index edca177..921534c 100644
 --- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
 +++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
 @@ -10,2 +10,3 @@
@@ -24,17 +24,18 @@ index edca177..afb31df 100644
 -			ssShader << "  if (uCvgXAlpha != 0 && alpha1 < 0.125) discard;" << std::endl;
 +			alphaTests << "  if (uCvgXAlpha != 0 && alpha1 < 0.125) discard;" << std::endl;
  		ssShader << "  lowp vec4 cmbRes = vec4(color1, alpha1);" << std::endl;
-@@ -317,2 +320,9 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
+@@ -317,2 +320,10 @@ CombinerInputs CombinerProgramBuilder::compileCombiner(const CombinerKey & _key,
  
 +	if (CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE) {
 +		if (inputs.usesTexture() && !_key.isRectKey() && config.frameBufferEmulation.nativeResFactor > 1) {
-+			ssShader << "if (uBuckSurface != 0) clampedColor.rgb = buckSurface(clampedColor.rgb, "
-+				"vLodTexCoord, gl_FragCoord.w, 240.0 * uScreenScale.y, 1.0);\n";
++			ssShader << "if (uBuckSurface == 1) clampedColor.rgb = buckSurface(clampedColor.rgb, "
++				"vLodTexCoord, gl_FragCoord.w, 240.0 * uScreenScale.y, uBuckTime);\n"
++				"else if (uBuckSurface == 2) clampedColor.rgb = buckEmission(clampedColor.rgb);\n";
 +		}
 +	}
 +	ssShader << alphaTests.str();
  	if (CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE) {
-@@ -409,2 +419,10 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
+@@ -409,2 +420,10 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
  
 +	if (bUseTextures && !bIsRect && CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE &&
 +		config.frameBufferEmulation.nativeResFactor > 1)
@@ -42,61 +43,133 @@ index edca177..afb31df 100644
 +
 +	const bool skyFill = bIsRect && !bUseTextures && s_cycleType == G_CYC_FILL && config.frameBufferEmulation.nativeResFactor > 1;
 +	if (skyFill)
-+		ssShader << "IN highp float vBuckHeight;\nuniform lowp int uBuckDaySky;\n";
++		ssShader << buckSkyGLSL;
 +
  	/* Write body */
-@@ -459,2 +477,11 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
+@@ -459,2 +478,10 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
  	ssShader << strCombiner << std::endl;
 +	if (skyFill) {
 +		ssShader << R"SKY(
 +            if (uBuckDaySky != 0) {
-+                highp float t = clamp(vBuckHeight * 1.6, 0.0, 1.0);
-+                t *= 2.0 - t;
-+                fragColor.rgb += vec3(0.34, 0.20, 0.05) * t - vec3(0.23, 0.17, 0.0);
++                highp float aspect = abs(dFdy(vBuckSky.y)) / max(abs(dFdx(vBuckSky.x)), 0.000001);
++                fragColor.rgb = buckSky(vBuckSky, aspect);
 +            }
 +)SKY";
 +	}
  
 diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
-index 606a62d..ab63ec7 100644
+index 606a62d..2880459 100644
 --- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
 +++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
 @@ -132,2 +132,3 @@ public:
  		m_part =
-+			"OUT highp float vBuckHeight;\n"
++			"OUT highp vec2 vBuckSky;\n"
  			"IN highp vec4 aRectPosition;						\n"
 @@ -146,2 +147,3 @@ public:
  			"{													\n"
-+			"  vBuckHeight = (aRectPosition.y - 16.0) / 210.0;\n"
++			"  vBuckSky = (aRectPosition.xy - vec2(10.0, 16.0)) / vec2(300.0, 210.0);\n"
  			"  gl_Position = aRectPosition;						\n"
 diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
-index 05f5892..02333ff 100644
+index 05f5892..d208cad 100644
 --- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
 +++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
-@@ -12,2 +12,5 @@
+@@ -12,2 +12,7 @@
  
 +extern bool buckWebSurfaceEnabled();
 +extern bool buckWebDaySky;
++extern bool buckWorldDrawn;
++extern float buckWebSeconds();
 +
  namespace {
-@@ -111,2 +114,4 @@ public:
+@@ -111,2 +116,5 @@ public:
  		LocateUniform(uScreenSpaceTriangle);
 +		LocateUniform(uBuckSurface);
++		LocateUniform(uBuckTime);
 +		LocateUniform(uBuckDaySky);
  	}
-@@ -115,2 +120,7 @@ public:
+@@ -115,2 +123,13 @@ public:
  	{
 +		const auto &mode = gDP.otherMode;
 +		uBuckDaySky.set(buckWebDaySky, _force);
-+		uBuckSurface.set(buckWebSurfaceEnabled() && mode.depthCompare && mode.depthUpdate &&
-+			mode.texturePersp && !mode.depthSource && mode.depthMode <= 1 &&
-+			dwnd().getDrawer().getDrawingState() == DrawingState::Triangle, _force);
++		const bool triangle = uBuckSurface.loc >= 0 && buckWebSurfaceEnabled() && mode.depthCompare &&
++			mode.texturePersp && !mode.depthSource && dwnd().getDrawer().getDrawingState() == DrawingState::Triangle;
++		const bool solid = triangle && mode.depthUpdate && mode.depthMode <= ZMODE_INTER;
++		const bool effect = triangle && !mode.depthUpdate && mode.depthMode == ZMODE_XLU;
++		uBuckSurface.set(solid ? 1 : (effect ? 2 : 0), _force);
++		if (solid) {
++			buckWorldDrawn = true;
++			uBuckTime.set(buckWebSeconds(), _force);
++		}
  		uScreenSpaceTriangle.set(
-@@ -121,2 +131,4 @@ private:
+@@ -121,2 +140,5 @@ private:
  	iUniform uScreenSpaceTriangle;
 +	iUniform uBuckSurface;
++	fUniform uBuckTime;
 +	iUniform uBuckDaySky;
  };
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_SpecialShadersFactory.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_SpecialShadersFactory.cpp
+index 839054c..c28a10f 100644
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_SpecialShadersFactory.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_SpecialShadersFactory.cpp
+@@ -17,2 +17,4 @@
+ #include "glsl_Utils.h"
++#include "buck_surface.hpp"
++extern int buckFinishMode;
+ 
+@@ -537,12 +539,3 @@ namespace glsl {
+ 		{
+-			m_part =
+-				"IN mediump vec2 vTexCoord0;													\n"
+-				"uniform sampler2D uTex0;													\n"
+-				"uniform lowp float uGammaCorrectionLevel;									\n"
+-				"OUT lowp vec4 fragColor;													\n"
+-				"void main()																\n"
+-				"{																			\n"
+-				"    fragColor = texture2D(uTex0, vTexCoord0);								\n"
+-				"    fragColor.rgb = pow(fragColor.rgb, vec3(1.0 / uGammaCorrectionLevel));	\n"
+-				;
++			m_part = buckGammaGLSL;
+ 		}
+@@ -883,2 +876,8 @@ namespace glsl {
+ 	public:
++		GLint modeLoc = -1;
++		void activate() override {
++			GammaCorrectionShaderBase::activate();
++			glUniform1i(modeLoc, buckFinishMode);
++		}
++
+ 		GammaCorrectionShader(const opengl::GLInfo & _glinfo,
+@@ -893,2 +892,5 @@ namespace glsl {
+ 			glUniform1i(texLoc, 0);
++			modeLoc = glGetUniformLocation(GLuint(m_program), "uBuckFinish");
++			const auto depthLoc = glGetUniformLocation(GLuint(m_program), "uBuckDepth");
++			glUniform1i(depthLoc, 1);
+ 			const int levelLoc = glGetUniformLocation(GLuint(m_program), "uGammaCorrectionLevel");
+diff --git a/src/PostProcessor.cpp b/src/PostProcessor.cpp
+index d625d76..44982ce 100644
+--- a/src/PostProcessor.cpp
++++ b/src/PostProcessor.cpp
+@@ -8,2 +8,7 @@
+ #include "VI.h"
++#include "DepthBuffer.h"
++
++extern bool buckWorldDrawn;
++extern bool buckWebSurfaceEnabled();
++int buckFinishMode = 0;
+ 
+@@ -141,2 +146,12 @@ FrameBuffer * PostProcessor::_doPostProcessing(FrameBuffer * _pBuffer, graphics:
+ 	copyParams.tex[0] = m_pTextureOriginal;
++	if (_pShader == m_gammaCorrectionProgram.get()) {
++		buckFinishMode = buckWorldDrawn && buckWebSurfaceEnabled() ? 1 : 0;
++		auto *depth = _pBuffer->m_pDepthBuffer;
++		if (buckFinishMode && depth && depth->m_pDepthBufferTexture && !config.video.multisampling &&
++			depth->m_pDepthBufferTexture->width == m_pTextureOriginal->width &&
++			depth->m_pDepthBufferTexture->height == m_pTextureOriginal->height) {
++			copyParams.tex[1] = depth->m_pDepthBufferTexture;
++			buckFinishMode = 2;
++		}
++	}
+ 	copyParams.filter = textureParameters::FILTER_NEAREST;
 diff --git a/src/gDP.cpp b/src/gDP.cpp
 index a2805c4..7e4ce43 100644
 --- a/src/gDP.cpp

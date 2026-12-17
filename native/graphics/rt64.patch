@@ -1,5 +1,15 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fc06930..95ede40 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -507,2 +507,5 @@ build_vertex_shader_spec_constants( rt64 "src/shaders/RasterVS.hlsl" "src/shader
+ build_compute_shader(rt64 "src/shaders/FbChangesClearCS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/BuckSkyPS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/BuckContactPS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/BuckContactPS.hlsl" "src/shaders/BuckContactMSPS.hlsl" "-D MULTISAMPLING")
+ build_pixel_shader(  rt64 "src/shaders/FbChangesDrawColorPS.hlsl")
 diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
-index 740ccbb..c9a7cd9 100644
+index 740ccbb..5c27b2b 100644
 --- a/src/render/rt64_framebuffer_renderer.cpp
 +++ b/src/render/rt64_framebuffer_renderer.cpp
 @@ -19,2 +19,4 @@
@@ -7,38 +17,9 @@ index 740ccbb..c9a7cd9 100644
 +#include <cstdlib>
 +#include <string_view>
  
-@@ -640,3 +642,28 @@ namespace RT64 {
-                 if (fbStorage->colorTarget != nullptr) {
--                    worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
-+                    if (clearRect.buckDaySky) {
-+                        // Clear the original scissor in adjacent bands. No depth writes,
-+                        // framebuffer reads, or overlay on top of distant geometry.
-+                        RenderRect band = clearRect.rect;
-+                        const int height = band.bottom - band.top;
-+                        const int bands = 48;
-+                        for (int i = 0; i < bands; ++i) {
-+                            band.bottom = clearRect.rect.top + height * (i + 1) / bands;
-+                            float t = std::min((float(i) + 0.5f) / 30.0f, 1.0f);
-+                            t = t * (2.0f - t);
-+                            auto color = clearRect.color;
-+                            color.r += 0.34f * t - 0.23f;
-+                            color.g += 0.20f * t - 0.17f;
-+                            color.b += 0.05f * t;
-+                            worker->commandList->clearColor(0, color, &band, 1);
-+                            band.top = band.bottom;
-+                            if (t == 1.0f) {
-+                                band.bottom = clearRect.rect.bottom;
-+                                worker->commandList->clearColor(0, color, &band, 1);
-+                                break;
-+                            }
-+                        }
-+                    }
-+                    else {
-+                        worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
-+                    }
-                 }
-@@ -1362,2 +1389,10 @@ namespace RT64 {
-         fbParams.horizontalMisalignment = p.horizontalMisalignment;
+@@ -171,2 +173,13 @@ namespace RT64 {
+ 
++    bool buckEnhancedDisplayEnabled() noexcept {
 +        static const bool enhanced = [] {
 +            auto flag = [](const char *key) {
 +                const char *v = std::getenv(key);
@@ -46,9 +27,65 @@ index 740ccbb..c9a7cd9 100644
 +            };
 +            return !flag("BUCK_CLASSIC_DISPLAY") && !flag("BUCK_CLASSIC_ART") && !flag("BUCK_LOW_RES");
 +        }();
-+        fbParams.buckLighting = enhanced && buckApprovedCompareEnabled.load(std::memory_order_relaxed) ? 1u : 0u;
++        return enhanced && buckApprovedCompareEnabled.load(std::memory_order_relaxed);
++    }
++
+     // FramebufferRenderer
+@@ -546,2 +559,24 @@ namespace RT64 {
+         
++        RenderRect daylightBounds;
++        bool worldDepth = false;
++        auto backdrop = [&](const ShaderRecord &shader, bool contact) {
++            const auto &r = daylightBounds;
++            const float width = float(r.right - r.left), height = float(r.bottom - r.top);
++            if (contact) switchToDepthRead();
++            worker->commandList->setViewports(RenderViewport(float(r.left), float(r.top), width, height));
++            worker->commandList->setScissors(r);
++            worker->commandList->setGraphicsPipelineLayout(shader.pipelineLayout.get());
++            worker->commandList->setPipeline(shader.pipeline.get());
++            if (contact) {
++                worker->commandList->setGraphicsDescriptorSet(descRealFbSet, 0);
++            } else {
++                const float aspect = width / height;
++                worker->commandList->setGraphicsPushConstants(0, &aspect);
++            }
++            worker->commandList->setVertexBuffers(0, nullptr, 0, nullptr);
++            worker->commandList->drawInstanced(3, 1, 0, 0);
++            if (contact) submitDepthAccess(worker, fbStorage, false, depthState);
++            switchToGraphicsPipeline();
++        };
++
+         for (uint32_t i : rasterScene.instanceIndices) {
+@@ -554,2 +589,13 @@ namespace RT64 {
+ 
++                // Shade once, after the opaque world and before the first HUD rectangle.
++                if (!daylightBounds.isEmpty()) {
++                    if (drawCall.type == InstanceDrawCall::Type::RegularRect && worldDepth) {
++                        backdrop(shaderLibrary->buckContact, true);
++                        daylightBounds = RenderRect();
++                    } else if (drawCall.type == InstanceDrawCall::Type::IndexedTriangles &&
++                               drawCall.triangles.shaderDesc.otherMode.zUpd()) {
++                        worldDepth = true;
++                    }
++                }
++
+                 const bool typeDifferent = (drawCall.type != previousCallType);
+@@ -640,3 +686,9 @@ namespace RT64 {
+                 if (fbStorage->colorTarget != nullptr) {
+-                    worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
++                    if (clearRect.buckDaySky && !clearRect.rect.isEmpty() && fbStorage->depthTarget) {
++                        daylightBounds = clearRect.rect;
++                        worldDepth = false;
++                        backdrop(shaderLibrary->buckSky, false);
++                    } else {
++                        worker->commandList->clearColor(0, clearRect.color, clearRects, clearRectCount);
++                    }
+                 }
+@@ -1362,2 +1414,3 @@ namespace RT64 {
+         fbParams.horizontalMisalignment = p.horizontalMisalignment;
++        fbParams.buckLighting = buckEnhancedDisplayEnabled() ? 1u : 0u;
          framebufferCount++;
-@@ -1545,2 +1580,8 @@ namespace RT64 {
+@@ -1545,2 +1598,8 @@ namespace RT64 {
                      auto &clearRect = instanceDrawCall.clearRect;
 +                    // Single-player daytime background, emitted at 0x80054A54.
 +                    clearRect.buckDaySky = fbParams.buckLighting && !call.debuggerDesc.highlightColor &&
@@ -65,25 +102,125 @@ index 1688220..79f2361 100644
                  RenderRect rect;
 +                bool buckDaySky;
  
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index d1c5273..c45fce9 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -12,2 +12,5 @@
+ #include "shaders/FbChangesDrawColorPS.hlsl.spirv.h"
++#include "shaders/BuckSkyPS.hlsl.spirv.h"
++#include "shaders/BuckContactPS.hlsl.spirv.h"
++#include "shaders/BuckContactMSPS.hlsl.spirv.h"
+ #include "shaders/FbChangesDrawDepthPS.hlsl.spirv.h"
+@@ -58,2 +61,5 @@
+ #   include "shaders/FbChangesDrawColorPS.hlsl.dxil.h"
++#include "shaders/BuckSkyPS.hlsl.dxil.h"
++#include "shaders/BuckContactPS.hlsl.dxil.h"
++#include "shaders/BuckContactMSPS.hlsl.dxil.h"
+ #   include "shaders/FbChangesDrawDepthPS.hlsl.dxil.h"
+@@ -103,2 +109,5 @@
+ #   include "shaders/FbChangesDrawColorPS.hlsl.metal.h"
++#include "shaders/BuckSkyPS.hlsl.metal.h"
++#include "shaders/BuckContactPS.hlsl.metal.h"
++#include "shaders/BuckContactMSPS.hlsl.metal.h"
+ #   include "shaders/FbChangesDrawDepthPS.hlsl.metal.h"
+@@ -756,2 +765,36 @@ namespace RT64 {
+ 
++        // Match the active colour/depth attachments and sample count, including
++        // when switching between hardware and software MSAA resolve.
++        {
++            RenderGraphicsPipelineDesc desc;
++            desc.renderTargetFormat[0] = RenderTarget::colorBufferFormat(usesHDR);
++            desc.renderTargetCount = 1;
++            desc.depthTargetFormat = RenderFormat::D32_FLOAT;
++            desc.vertexShader = fullScreenVertexShader.get();
++            desc.multisampling = multisampling;
++            layoutBuilder.begin();
++            layoutBuilder.addPushConstant(0, 0, sizeof(float), RenderShaderStageFlag::PIXEL);
++            layoutBuilder.end();
++            buckSky.pipelineLayout = layoutBuilder.create(device);
++            desc.pipelineLayout = buckSky.pipelineLayout.get();
++            desc.renderTargetBlend[0] = RenderBlendDesc::Copy();
++            auto sky = device->createShader(CREATE_SHADER_INPUTS(BuckSkyPSBlobDXIL, BuckSkyPSBlobSPIRV, BuckSkyPSBlobMSL, "PSMain", shaderFormat));
++            desc.pixelShader = sky.get();
++            buckSky.pipeline = device->createGraphicsPipeline(desc);
++
++            FramebufferRendererDescriptorFramebufferSet depthSet;
++            layoutBuilder.begin();
++            layoutBuilder.addDescriptorSet(depthSet);
++            layoutBuilder.end();
++            buckContact.pipelineLayout = layoutBuilder.create(device);
++            desc.pipelineLayout = buckContact.pipelineLayout.get();
++            desc.renderTargetBlend[0] = RenderBlendDesc::AlphaBlend();
++            desc.renderTargetBlend[0].renderTargetWriteMask = 0x7; // Preserve N64 coverage in alpha.
++            auto contact = multisampling.sampleCount > 1 ?
++                device->createShader(CREATE_SHADER_INPUTS(BuckContactMSPSBlobDXIL, BuckContactMSPSBlobSPIRV, BuckContactMSPSBlobMSL, "PSMain", shaderFormat)) :
++                device->createShader(CREATE_SHADER_INPUTS(BuckContactPSBlobDXIL, BuckContactPSBlobSPIRV, BuckContactPSBlobMSL, "PSMain", shaderFormat));
++            desc.pixelShader = contact.get();
++            buckContact.pipeline = device->createGraphicsPipeline(desc);
++        }
++
+         // Framebuffer changes draw color and depth.
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+index 9b27c6c..0cf1e7e 100644
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -22,2 +22,4 @@ namespace RT64 {
+         // All shaders.
++        ShaderRecord buckSky;
++        ShaderRecord buckContact;
+         ShaderRecord bicubicScaling;
+diff --git a/src/render/rt64_vi_renderer.cpp b/src/render/rt64_vi_renderer.cpp
+index 606a284..812edef 100644
+--- a/src/render/rt64_vi_renderer.cpp
++++ b/src/render/rt64_vi_renderer.cpp
+@@ -11,2 +11,4 @@
+ namespace RT64 {
++    bool buckEnhancedDisplayEnabled() noexcept;
++
+     // VIRenderer
+@@ -94,2 +96,3 @@ namespace RT64 {
+         pushConstants.gamma = p.vi->gamma();
++        pushConstants.buckFinishEnabled = buckEnhancedDisplayEnabled() && pushConstants.gamma < 1.0f;
+ 
 diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
-index f5beee9..e7223d4 100644
+index f5beee9..8917b5e 100644
 --- a/src/shaders/RasterPS.hlsl
 +++ b/src/shaders/RasterPS.hlsl
 @@ -13,2 +13,3 @@
  #include "TextureSampler.hlsli"
 +#include "surface.hlsli"
  
-@@ -194,2 +195,10 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -194,2 +195,14 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
      
 +    if (FbParams.buckLighting && !renderFlagRect(rp.flags) && !zSourcePrim &&
-+        otherMode.zCmp() && otherMode.zUpd() && (otherMode.H & G_TP_PERSP) &&
-+        otherMode.zMode() <= ZMODE_INTER && otherMode.cycleType() <= G_CYC_2CYCLE &&
++        otherMode.zCmp() && (otherMode.H & G_TP_PERSP) && !depthDecal &&
++        otherMode.cycleType() <= G_CYC_2CYCLE &&
 +        (renderFlagUsesTexture0(rp.flags) || renderFlagUsesTexture1(rp.flags))) {
-+        combinerColor.rgb = buckSurface(combinerColor.rgb, vertexUV, vertexPosition.w,
-+            FbParams.resolution.y * FbParams.resolutionScale.y, 1.0f);
++        if (otherMode.zUpd() && otherMode.zMode() <= ZMODE_INTER) {
++            combinerColor.rgb = buckSurface(combinerColor.rgb, vertexUV, vertexPosition.w,
++                FbParams.resolution.y * FbParams.resolutionScale.y, float(FrParams.frameCount) / 60.0f);
++        } else if (!otherMode.zUpd() && otherMode.zMode() == ZMODE_XLU) {
++            combinerColor.rgb = buckEmission(combinerColor.rgb);
++        }
 +    }
 +
      // Alpha compare.
+diff --git a/src/shaders/VideoInterfacePS.hlsl b/src/shaders/VideoInterfacePS.hlsl
+index 065a701..6b1bd79 100644
+--- a/src/shaders/VideoInterfacePS.hlsl
++++ b/src/shaders/VideoInterfacePS.hlsl
+@@ -10,2 +10,4 @@ SamplerState gSampler : register(s2);
+ 
++#include "finish.hlsli"
++
+ // Limit texture sampling to the area the VI can sample of the texture.
+@@ -17,2 +19,5 @@ float4 SampleInput(float2 uv) {
+     float4 sampledColor = gInput.SampleLevel(gSampler, clamp(uv, HalfPixel, LowerRight - HalfPixel), 0);
++    if (gConstants.buckFinishEnabled) {
++        sampledColor.rgb = buckFinish(sampledColor.rgb, uv, 1.0 / gConstants.textureResolution, uv / LowerRight);
++    }
+     float4 gammaCorrectedColor = pow(sampledColor, gConstants.gamma);
 diff --git a/src/shared/rt64_framebuffer_params.h b/src/shared/rt64_framebuffer_params.h
 index f5ef627..358b749 100644
 --- a/src/shared/rt64_framebuffer_params.h
@@ -91,4 +228,12 @@ index f5ef627..358b749 100644
 @@ -15,2 +15,3 @@ namespace interop {
          float horizontalMisalignment;
 +        uint buckLighting;
+     };
+diff --git a/src/shared/rt64_video_interface.h b/src/shared/rt64_video_interface.h
+index b51cf09..3a45968 100644
+--- a/src/shared/rt64_video_interface.h
++++ b/src/shared/rt64_video_interface.h
+@@ -15,2 +15,3 @@ namespace interop {
+         float gamma;
++        uint buckFinishEnabled;
      };

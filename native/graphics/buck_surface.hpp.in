@@ -3,5 +3,44 @@
 inline constexpr char buckSurfaceGLSL[] = R"BUCK(
 precision highp float;
 uniform lowp int uBuckSurface;
+uniform highp float uBuckTime;
 @BUCK_SURFACE_SOURCE@
+)BUCK";
+
+inline constexpr char buckSkyGLSL[] = R"BUCK(
+precision highp float;
+IN highp vec2 vBuckSky;
+uniform lowp int uBuckDaySky;
+@BUCK_sky@
+)BUCK";
+
+inline constexpr char buckGammaGLSL[] = R"BUCK(
+precision highp float;
+IN mediump vec2 vTexCoord0;
+uniform sampler2D uTex0;
+uniform highp sampler2D uBuckDepth;
+uniform lowp int uBuckFinish;
+uniform lowp float uGammaCorrectionLevel;
+OUT lowp vec4 fragColor;
+float buckDepth(vec2 pixel) {
+    return texelFetch(uBuckDepth, ivec2(pixel), 0).r;
+}
+vec3 buckRead(vec2 uv) {
+    return textureLod(uTex0, uv, 0.0).rgb;
+}
+@BUCK_contact@
+@BUCK_finish@
+void main() {
+    fragColor = texture2D(uTex0, vTexCoord0);
+    if (uBuckFinish != 0) {
+        vec2 size = vec2(textureSize(uTex0, 0));
+        vec2 uv = gl_FragCoord.xy / size;
+        vec3 lit = buckFinish(fragColor.rgb, uv, 1.0 / size, uv);
+        if (uBuckFinish == 2 && uv.y > 0.20 && uv.y < 0.81) {
+            float mask = smoothstep(0.20, 0.26, uv.y) * (1.0 - smoothstep(0.75, 0.81, uv.y));
+            lit = mix(lit, vec3(0.004, 0.008, 0.017), mask * buckContact(floor(gl_FragCoord.xy), size));
+        }
+        fragColor.rgb = lit;
+    }
+    fragColor.rgb = pow(fragColor.rgb, vec3(1.0 / uGammaCorrectionLevel));
 )BUCK";

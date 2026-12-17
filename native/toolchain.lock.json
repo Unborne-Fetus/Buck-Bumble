@@ -20,7 +20,7 @@
     "approved_art_revision": "ultrawide-safe-area-outpost-a-b",
     "ui_sampling_revision": "native-nondepth-ui-v1",
     "surface_patch": "native/graphics/rt64.patch",
-    "surface_revision": "daylight-alpha7"
+    "surface_revision": "atmosphere-v1"
   },
   "web": {
     "emscripten": "4.0.19",

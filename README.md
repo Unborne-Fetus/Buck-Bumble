@@ -20,14 +20,14 @@ The native build does not use the previous EmulatorJS/Mupen runtime. Its source
 is archived under `legacy/emulated-player/` and is excluded from builds and
 deployments. There is no emulation fallback.
 
-## Surface lighting
+## Enhanced graphics
 
-The desktop and web renderers now shade textured scenery before the original
-fog and blending stages. Warm light on upper faces, cool shadows, leaf edge
-lighting and fine surface relief build on the painted colours. The effect
-skips HUD rectangles and translucent effects. A separate gradient shades the
-single-player daylight backdrop. Desktop also requests 2×
-MSAA where supported and uses bilinear filtering in enhanced mode.
+The development builds for Windows and web add a cloud layer and soft
+sunlight to the single-player daylight sky. The original painted textures
+guide leaf and stone detail, highlights and ripples. Nearby surfaces pick
+up contact shading where depth data is available. A final pass softens
+diagonals and gives bright effects a small glow. Desktop also requests
+2× MSAA where supported and uses bilinear filtering in enhanced mode.
 
 Use `BUCK_CLASSIC_DISPLAY=1` for the original desktop presentation or
 `BUCK_LOW_RES=1` to reduce GPU cost. `BUCK_CLASSIC_ART=1` disables the new

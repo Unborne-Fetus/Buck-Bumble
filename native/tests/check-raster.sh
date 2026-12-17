@@ -11,9 +11,10 @@ for pass in 1 2; do
     cmake -DRT64_DIR="$rt" -P native/toolchain/apply-approved-art.cmake
     cmake -DBUCK_RT64_SOURCE_DIR="$rt" -P native/graphics/rt64.cmake
 done
+source_file=RasterPS
 compile_shader() {
     "$dxc/bin/x64/dxc-linux" -I"$rt/src" -Wno-ignored-attributes "$@" \
-        "$rt/src/shaders/RasterPS.hlsl" -Fo "$output"
+        "$rt/src/shaders/$source_file.hlsl" -Fo "$output"
 }
 for mode in single multi; do
     samples=()
@@ -25,4 +26,17 @@ for mode in single multi; do
     compile_shader "${vulkan[@]}" -D DYNAMIC_RENDER_PARAMS
     compile_shader "${vulkan[@]}" -D SPEC_CONSTANT_RENDER_PARAMS
     compile_shader "${vulkan[@]}" -D SPEC_CONSTANT_RENDER_PARAMS -D VERTEX_FLAT_COLOR
+done
+
+for backend in dxil spirv; do
+    opts=(-T ps_6_3 -E PSMain)
+    if [[ $backend == spirv ]]; then opts+=(-spirv -fspv-target-env=vulkan1.0 -fvk-use-dx-layout); fi
+    source_file=BuckSkyPS
+    compile_shader "${opts[@]}"
+    source_file=BuckContactPS
+    compile_shader "${opts[@]}"
+    compile_shader "${opts[@]}" -D MULTISAMPLING
+    source_file=VideoInterfacePS
+    compile_shader "${opts[@]}"
+    compile_shader "${opts[@]}" -D PIXEL_ANTIALIASING
 done
