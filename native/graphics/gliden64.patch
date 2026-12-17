@@ -1,5 +1,5 @@
 diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
-index edca177..26afb89 100644
+index edca177..afb31df 100644
 --- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
 +++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
 @@ -10,2 +10,3 @@
@@ -29,7 +29,7 @@ index edca177..26afb89 100644
 +	if (CombinerProgramBuilder::s_cycleType <= G_CYC_2CYCLE) {
 +		if (inputs.usesTexture() && !_key.isRectKey() && config.frameBufferEmulation.nativeResFactor > 1) {
 +			ssShader << "if (uBuckSurface != 0) clampedColor.rgb = buckSurface(clampedColor.rgb, "
-+				"vLodTexCoord, gl_FragCoord.w, 240.0 * uScreenScale.y, -1.0);\n";
++				"vLodTexCoord, gl_FragCoord.w, 240.0 * uScreenScale.y, 1.0);\n";
 +		}
 +	}
 +	ssShader << alphaTests.str();
@@ -40,9 +40,9 @@ index edca177..26afb89 100644
 +		config.frameBufferEmulation.nativeResFactor > 1)
 +		ssShader << buckSurfaceGLSL;
 +
-+	const bool skyFill = bIsRect && s_cycleType == G_CYC_FILL && config.frameBufferEmulation.nativeResFactor > 1;
++	const bool skyFill = bIsRect && !bUseTextures && s_cycleType == G_CYC_FILL && config.frameBufferEmulation.nativeResFactor > 1;
 +	if (skyFill)
-+		ssShader << "uniform lowp int uBuckDaySky;\n";
++		ssShader << "IN highp float vBuckHeight;\nuniform lowp int uBuckDaySky;\n";
 +
  	/* Write body */
 @@ -459,2 +477,11 @@ GLuint CombinerProgramBuilder::_createProgram(Combiner & _color,
@@ -50,13 +50,25 @@ index edca177..26afb89 100644
 +	if (skyFill) {
 +		ssShader << R"SKY(
 +            if (uBuckDaySky != 0) {
-+                highp float t = min(vBaryCoords.x * 1.6, 1.0);
++                highp float t = clamp(vBuckHeight * 1.6, 0.0, 1.0);
 +                t *= 2.0 - t;
 +                fragColor.rgb += vec3(0.34, 0.20, 0.05) * t - vec3(0.23, 0.17, 0.0);
 +            }
 +)SKY";
 +	}
  
+diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
+index 606a62d..ab63ec7 100644
+--- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
++++ b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilderCommon.cpp
+@@ -132,2 +132,3 @@ public:
+ 		m_part =
++			"OUT highp float vBuckHeight;\n"
+ 			"IN highp vec4 aRectPosition;						\n"
+@@ -146,2 +147,3 @@ public:
+ 			"{													\n"
++			"  vBuckHeight = (aRectPosition.y - 16.0) / 210.0;\n"
+ 			"  gl_Position = aRectPosition;						\n"
 diff --git a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp b/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp
 index 05f5892..02333ff 100644
 --- a/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramUniformFactoryCommon.cpp

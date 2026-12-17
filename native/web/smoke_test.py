@@ -302,6 +302,16 @@ try:
             stable, changed = stable_changes((40, 240, 600, 440))
             print(f'Surface shading: {stable=} {changed=}', flush=True)
             assert stable > 20000 and changed > 1000, 'No visible world lighting change'
+            # Use only stable pixels which were the uniform cyan background with
+            # lighting off. A constant replacement tint must fail this check.
+            sky = [a[0] for a,b,c,d in zip(*(frame.get_flattened_data() for frame in frames))
+                   if a == d and b == c and 98 <= b[0] <= 106 and
+                   152 <= b[1] <= 160 and 155 <= b[2] <= 163 and a != b]
+            if len(sky) > 5000:
+                sky.sort()
+                span = sky[9*len(sky)//10] - sky[len(sky)//10]
+                print(f'Daylight gradient: pixels={len(sky)} red span={span}', flush=True)
+                assert span >= 10, 'Daylight gradient collapsed to a flat tint'
             milestones.append('paired scene shading comparison')
         if args.outpost:
             assert any('approved Outpost relief drawn' in message for message in logs), 'Default web build did not draw the approved Outpost floor'
