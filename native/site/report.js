@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const endpoint = 'https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site/v1/game-reports/buck-bumble';
+  const endpoint = 'https://project-desk-game-api.r4f86c2gzg.chatgpt.site/v1/game-reports/buck-bumble';
   const categories = ['controls','visuals','performance','audio','save','crash','score','other'];
   const hex = data => Array.from(data,b=>b.toString(16).padStart(2,'0')).join('');
   const version = () => {

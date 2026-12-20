@@ -9,7 +9,7 @@
 #include <string_view>
 
 namespace {
-constexpr wchar_t host[]=L"crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site";
+constexpr wchar_t host[]=L"project-desk-game-api.r4f86c2gzg.chatgpt.site";
 constexpr wchar_t path[]=L"/v1/game-reports/buck-bumble";
 constexpr wchar_t window_class[]=L"BuckManualReportV1";
 constexpr std::array<const char*,8> categories={"controls","visuals","performance","audio","save","crash","score","other"};
