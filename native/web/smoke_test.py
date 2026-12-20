@@ -378,7 +378,7 @@ try:
         saved = page.evaluate('Array.from(Module.FS.readFile("/persist/controller1.mpk"))')
         assert len(saved) == 32768, 'Invalid browser save image'
         if args.manual_report:
-            endpoint = 'https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site/v1/game-reports/buck-bumble'
+            endpoint = 'https://project-desk-game-api.r4f86c2gzg.chatgpt.site/v1/game-reports/buck-bumble'
             requests = []
             def mock_report(route):
                 cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,x-playtest-sha256'}
